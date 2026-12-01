@@ -10,7 +10,10 @@
     "test": "vitest run",
     "schema": "tsx src/tools/gen-schema.ts",
     "ingest": "tsx src/ingest/cli.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "picker": "tsx src/server/cli.ts picker",
+    "studio": "tsx src/server/cli.ts studio",
+    "render": "tsx src/server/cli.ts render"
   },
   "keywords": [],
   "author": "",

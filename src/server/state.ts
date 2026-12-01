@@ -1,0 +1,59 @@
+/** Everything the picker and the reel need, computed from the workspace files. */
+import { z } from "zod";
+import { buildCells, type GridCell } from "../shared/cells";
+import { nightDate } from "../shared/dates";
+import { matchMedia, type MatchResult } from "../shared/match";
+import { resolvePicks, type Resolved } from "../shared/resolve";
+import { Config, EMPTY_PICKS, MediaItem, parseEvents, Picks, Trip, type Event } from "../shared/schema";
+import { closingText, yearStats } from "../shared/stats";
+import { buildStoryboard, type Storyboard } from "../shared/storyboard";
+import { readJson, type Workspace } from "../shared/workspace";
+
+export type State = {
+  config: Config;
+  events: Event[];
+  trips: Trip[];
+  media: MediaItem[];
+  matched: MatchResult;
+  picks: Picks;
+  resolved: Resolved;
+  cells: GridCell[];
+  closing: string;
+  warnings: string[];
+};
+
+export function loadState(ws: Workspace, today: string, picksOverride?: Picks): State {
+  const config = readJson(ws, "reel.config.json", Config);
+  const events = parseEvents(readJson(ws, "events.json", z.unknown(), []));
+  const trips = readJson(ws, "trips.json", z.array(Trip), []);
+  const media = readJson(ws, "media.json", z.array(MediaItem), []).filter(
+    (m) => Number(nightDate(m.takenAt, config.nightEndsAt).slice(0, 4)) === config.year,
+  );
+  const picks = picksOverride ?? readJson(ws, "picks.json", Picks, EMPTY_PICKS);
+  const matched = matchMedia([...events, ...picks.added], media, config);
+  const resolved = resolvePicks(events, media, picks, matched, config);
+  const cells = buildCells(config.year, resolved, trips, config, today);
+  const closing = closingText(yearStats(resolved, trips, config), config);
+  return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings };
+}
+
+export type ReelMedia = { type: MediaItem["type"]; duration?: number; small?: string; large?: string; thumb: string };
+export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & { storyboard: Storyboard; media: Record<string, ReelMedia> };
+
+export function reelData(state: State, publicUrl: string): ReelData {
+  const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
+  const media = Object.fromEntries(
+    state.media.map((m) => [
+      m.id,
+      {
+        type: m.type,
+        duration: m.duration,
+        small: m.files.small ? url(m.id, "small") : undefined,
+        large: m.files.large ? url(m.id, "large") : undefined,
+        thumb: url(m.id, "thumb"),
+      },
+    ]),
+  );
+  const { config, cells, resolved, closing } = state;
+  return { config, cells, resolved, closing, storyboard: buildStoryboard(resolved, cells, config), media };
+}
