@@ -15,7 +15,7 @@ export function createApi(base = "") {
     getState: () => call<State>("/api/state"),
     savePicks: (picks: Picks) =>
       call<State>("/api/picks", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(picks) }),
-    startRender: () => call<RenderStatus>("/api/render", { method: "POST" }),
+    startRender: () => call<RenderStatus>("/api/render", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
     renderStatus: () => call<RenderStatus>("/api/render"),
     mediaUrl: (id: string, variant: "thumb" | "small" | "large" | "hq" | `poster-${number}`) =>
       `${base}/media/${encodeURIComponent(id)}/${variant}`,

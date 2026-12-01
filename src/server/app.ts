@@ -14,6 +14,8 @@ export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn 
 type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 const HQ_SIDE = 1920;
 const HQ_MARGIN = 0.5;   // seconds kept either side of the opening's trim
 const today = () => new Date().toLocaleDateString("sv-SE");   // YYYY-MM-DD in local time
@@ -24,8 +26,22 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   const day = () => opts.today ?? today();
   let job: Job = { state: "idle", progress: 0 };
 
-  app.use((_req, res, next) => {
-    res.setHeader("Access-Control-Allow-Origin", "*");
+  app.use((req, res, next) => {
+    // Only this machine: refuse other host names (DNS rebinding), and let only local pages (Remotion's renderer and
+    // Studio) read the reel data and media. Writes must be JSON, so browsers check with us first and other sites cannot.
+    if (!LOCAL_HOST.test(req.headers.host ?? "")) {
+      res.status(403).json({ error: "This server only answers to localhost" });
+      return;
+    }
+    const origin = req.headers.origin;
+    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path.startsWith("/media/"))) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Vary", "Origin");
+    }
+    if ((req.method === "POST" || req.method === "PUT") && !req.is("application/json")) {
+      res.status(415).json({ error: "Send JSON" });
+      return;
+    }
     next();
   });
   app.use(express.json({ limit: "5mb" }));

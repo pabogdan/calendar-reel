@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { request as httpRequest } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -72,10 +73,27 @@ test("valid picks are saved and change what resolves", async () => {
 });
 
 test("media is served by id with range requests and CORS", async () => {
-  const res = await fetch(`${base}/media/${inYear.id}/small`, { headers: { Range: "bytes=0-9" } });
+  const res = await fetch(`${base}/media/${inYear.id}/small`, { headers: { Range: "bytes=0-9", Origin: "http://localhost:3000" } });
   expect(res.status).toBe(206);
   expect(await res.text()).toBe("0123456789");
-  expect(res.headers.get("access-control-allow-origin")).toBe("*");
+  expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+});
+
+test("other websites cannot read the state; local tools can read media and reel data", async () => {
+  const evil = await fetch(`${base}/api/state`, { headers: { Origin: "https://evil.example" } });
+  expect(evil.headers.get("access-control-allow-origin")).toBeNull();
+  const studio = await fetch(`${base}/api/reel`, { headers: { Origin: "http://localhost:3000" } });
+  expect(studio.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+  const media = await fetch(`${base}/media/${inYear.id}/small`, { headers: { Origin: "https://evil.example" } });
+  expect(media.headers.get("access-control-allow-origin")).toBeNull();
+});
+
+test("requests for another host name (DNS rebinding) are refused", async () => {
+  const { port } = new URL(base);
+  const status = await new Promise<number>((resolve) => {
+    httpRequest({ host: "127.0.0.1", port, path: "/api/state", headers: { Host: `evil.example:${port}` } }, (res) => resolve(res.statusCode!)).end();
+  });
+  expect(status).toBe(403);
 });
 
 test("unknown ids, unknown variants and path tricks are 404", async () => {
@@ -111,7 +129,7 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening gets a 
   try {
     const before = await (await fetch(`${url}/api/reel`)).json();
     expect(before.media[video.id].hq).toBeUndefined();            // the reel data never waits for the copy
-    expect((await (await fetch(`${url}/api/prepare`, { method: "POST" })).json()).hq).toBe(true);
+    expect((await (await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).hq).toBe(true);
     const after = await (await fetch(`${url}/api/reel`)).json();
     expect(after.media[video.id]).toMatchObject({ hq: `http://x/media/${video.id}/hq-2.5-5.5`, hqStart: 2.5 });
     expect(existsSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5.mp4"))).toBe(true);
@@ -128,9 +146,14 @@ test("reel data still loads when the opening's full-size copy cannot be made", a
   expect(r.media[inYear.id].large).toBeDefined();
 });
 
+test("a render cannot be started by a plain form post from another site", async () => {
+  expect((await fetch(`${base}/api/render`, { method: "POST", headers: { "content-type": "text/plain" }, body: "x" })).status).toBe(415);
+});
+
 test("only one render runs at a time", async () => {
-  expect((await fetch(`${base}/api/render`, { method: "POST" })).status).toBe(202);
-  expect((await fetch(`${base}/api/render`, { method: "POST" })).status).toBe(409);
+  const post = { method: "POST", headers: { "content-type": "application/json" }, body: "{}" };
+  expect((await fetch(`${base}/api/render`, post)).status).toBe(202);
+  expect((await fetch(`${base}/api/render`, post)).status).toBe(409);
   expect((await (await fetch(`${base}/api/render`)).json()).state).toBe("running");
   release();
   await new Promise((r) => setTimeout(r, 20));

@@ -22,7 +22,7 @@ const publicUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 server.removeAllListeners("request");
 server.on("request", createApp({ root }, { publicUrl }));
 
-await fetch(`${publicUrl}/api/prepare`, { method: "POST" });   // full-size copy of the opening first
+await fetch(`${publicUrl}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });   // full-size copy of the opening first
 console.log("Rendering...");
 let shown = -1;
 const out = await renderReel({
