@@ -1,12 +1,13 @@
 /** The local server: workspace state and picks for the picker, media by id for both front ends, and render jobs. */
 import express, { type NextFunction, type Request, type Response } from "express";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { z } from "zod";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
-import { Picks } from "../shared/schema";
-import { writeJsonAtomic, type Workspace } from "../shared/workspace";
+import { MediaItem, Picks } from "../shared/schema";
+import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
@@ -64,8 +65,19 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     res.json(state);
   });
 
+  // Thumbnails are asked for by the hundred, so media is looked up in an index of media.json, re-read only when it changes.
+  let index = { mtime: -1, byId: new Map<string, MediaItem>() };
+  const mediaById = () => {
+    const file = join(ws.root, "media.json");
+    const mtime = existsSync(file) ? statSync(file).mtimeMs : 0;
+    if (mtime !== index.mtime) {
+      index = { mtime, byId: new Map(readJson(ws, "media.json", z.array(MediaItem), []).map((m) => [m.id, m])) };
+    }
+    return index.byId;
+  };
+
   app.get("/media/:id/:variant", (req, res) => {
-    const item = loadState(ws, day()).media.find((m) => m.id === req.params.id);
+    const item = mediaById().get(req.params.id);
     const v = req.params.variant;
     const poster = /^poster-(\d+)$/.exec(v);
     const file = !item ? undefined

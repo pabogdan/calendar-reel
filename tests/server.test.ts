@@ -96,6 +96,22 @@ test("requests for another host name (DNS rebinding) are refused", async () => {
   expect(status).toBe(403);
 });
 
+test("serving media only looks up the media index, not the whole state", async () => {
+  const quick = mkdtempSync(join(tmpdir(), "reel-quick-"));
+  writeFileSync(join(quick, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(quick, "events.json"), "{ not json");
+  writeFileSync(join(quick, "media.json"), JSON.stringify([inYear]));
+  mkdirSync(join(quick, "proxies", "a"), { recursive: true });
+  writeFileSync(join(quick, "proxies", "a", "small.mp4"), "x");
+  const srv = createApp({ root: quick }, { publicUrl: "http://x" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  try {
+    expect((await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/media/${inYear.id}/small`)).status).toBe(200);
+  } finally {
+    srv.close();
+  }
+});
+
 test("unknown ids, unknown variants and path tricks are 404", async () => {
   expect((await fetch(`${base}/media/nope/small`)).status).toBe(404);
   expect((await fetch(`${base}/media/${inYear.id}/original`)).status).toBe(404);
