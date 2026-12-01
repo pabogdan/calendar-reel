@@ -79,6 +79,14 @@ export const MediaItem = z.object({
   height: z.number(),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
   duration: z.number().optional(),
+  /** The times the file itself carries, kept so capture times can be worked out again when zones or trips change. */
+  raw: z
+    .object({
+      exif: z.object({ DateTimeOriginal: z.string().optional(), OffsetTimeOriginal: z.string().optional() }).optional(),
+      videoCreationTime: z.string().optional(),
+      mtime: z.string(),
+    })
+    .optional(),
   files: z.object({
     large: z.string().optional(),
     small: z.string().optional(),

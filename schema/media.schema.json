@@ -52,6 +52,33 @@
           "duration": {
             "type": "number"
           },
+          "raw": {
+            "type": "object",
+            "properties": {
+              "exif": {
+                "type": "object",
+                "properties": {
+                  "DateTimeOriginal": {
+                    "type": "string"
+                  },
+                  "OffsetTimeOriginal": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "videoCreationTime": {
+                "type": "string"
+              },
+              "mtime": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "mtime"
+            ],
+            "additionalProperties": false
+          },
           "files": {
             "type": "object",
             "properties": {

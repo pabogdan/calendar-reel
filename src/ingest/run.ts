@@ -1,7 +1,7 @@
 /** Scans the media folders, reads each new file once, makes its proxies, and keeps media.json up to date. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { Config, MediaItem, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
@@ -34,24 +34,38 @@ async function makeItem(path: string, id: string, mtime: Date, config: Config, t
   mkdirSync(dir, { recursive: true });
   const rel = (name: string) => `${id}/${name}`;
   const files: MediaItem["files"] = { thumb: rel("thumb.jpg"), posters: [] };
+  // Proxies already on disk (from an earlier run) are reused: only what is missing is made.
+  const make = async (name: string, args: string[]) => {
+    if (!existsSync(join(dir, name))) await run("ffmpeg", args);
+  };
   if (p.type === "video") {
     const duration = p.duration ?? 1;
-    await run("ffmpeg", videoProxyArgs(path, join(dir, "large.mp4"), SIZES.large));
-    await run("ffmpeg", videoProxyArgs(path, join(dir, "small.mp4"), SIZES.small));
-    await run("ffmpeg", thumbArgs(join(dir, "small.mp4"), join(dir, "thumb.jpg"), SIZES.thumb, 0, Math.min(1, duration / 2)));
-    await run("ffmpeg", posterArgs(join(dir, "small.mp4"), join(dir, "poster-%d.jpg"), SIZES.posters, duration));
+    await make("large.mp4", videoProxyArgs(path, join(dir, "large.mp4"), SIZES.large));
+    await make("small.mp4", videoProxyArgs(path, join(dir, "small.mp4"), SIZES.small));
+    await make("thumb.jpg", thumbArgs(join(dir, "small.mp4"), join(dir, "thumb.jpg"), SIZES.thumb, 0, Math.min(1, duration / 2)));
+    await make("poster-1.jpg", posterArgs(join(dir, "small.mp4"), join(dir, "poster-%d.jpg"), SIZES.posters, duration));
     Object.assign(files, { large: rel("large.mp4"), small: rel("small.mp4") });
     files.posters = readdirSync(dir).filter((f) => f.startsWith("poster-")).sort().map(rel);
   } else {
-    await run("ffmpeg", imageArgs(path, join(dir, "large.jpg"), SIZES.photo, p.rotation));
-    await run("ffmpeg", thumbArgs(path, join(dir, "thumb.jpg"), SIZES.thumb, p.rotation));
+    await make("large.jpg", imageArgs(path, join(dir, "large.jpg"), SIZES.photo, p.rotation));
+    await make("thumb.jpg", thumbArgs(path, join(dir, "thumb.jpg"), SIZES.thumb, p.rotation));
     files.large = rel("large.jpg");
   }
-  const time = resolveTakenAt({ exif: p.exif, videoCreationTime: p.videoCreationTime, fileName: basename(path), fileMtime: mtime }, config.timezone, trips);
+  const raw = { exif: p.exif, videoCreationTime: p.videoCreationTime, mtime: mtime.toISOString() };
   return MediaItem.parse({
-    id, path, folder: basename(dirname(path)), type: p.type, ...time,
+    id, path, folder: basename(dirname(path)), type: p.type, ...timeOf(path, raw, config, trips), raw,
     width: p.width, height: p.height, rotation: p.rotation, duration: p.duration, files,
   });
+}
+
+function timeOf(path: string, raw: NonNullable<MediaItem["raw"]>, config: Config, trips: Trip[]) {
+  return resolveTakenAt({ exif: raw.exif, videoCreationTime: raw.videoCreationTime, fileName: basename(path), fileMtime: new Date(raw.mtime) },
+    config.timezone, trips);
+}
+
+/** A kept item with its capture time worked out again, in case the time zone or trips changed. */
+function refreshed(m: MediaItem, config: Config, trips: Trip[]): MediaItem {
+  return m.raw ? { ...m, ...timeOf(m.path, m.raw, config, trips) } : m;
 }
 
 export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promise<IngestReport> {
@@ -66,6 +80,14 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
 
   for (const folder of config.media) {
     if (!existsSync(folder)) {
+      // An unplugged disk or a renamed drive: keep what was read before, so nothing is made again when it is back.
+      const inside = (path: string) => { const rel = relative(folder, path); return !!rel && !rel.startsWith("..") && !isAbsolute(rel); };
+      for (const m of previous.values()) {
+        if (inside(m.path)) {
+          items.push(refreshed(m, config, trips));
+          report.kept++;
+        }
+      }
       report.skipped.push({ path: folder, reason: "folder not found" });
       continue;
     }
@@ -78,7 +100,7 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
       const id = idOf(path, st.size, st.mtimeMs);
       const known = previous.get(id);
       if (known && existsSync(join(proxies, known.files.thumb))) {
-        items.push(known);
+        items.push(refreshed(known, config, trips));
         report.kept++;
       } else todo.push({ path, id, mtime: st.mtime });
     }

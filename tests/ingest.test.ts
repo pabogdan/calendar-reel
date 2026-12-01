@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
@@ -69,6 +69,45 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
     expect(again.kept).toBe(files);
     expect(again.skipped).toEqual([{ path: join(ws.root, "media", "notes.txt"), reason: "unsupported type" }]);
   });
+
+  const config = () => JSON.parse(readFileSync(join(ws.root, "reel.config.json"), "utf8"));
+  const setConfig = (c: object) => writeFileSync(join(ws.root, "reel.config.json"), JSON.stringify(c));
+
+  test("a media folder that is missing (unplugged disk) keeps its items", async () => {
+    const media = join(ws.root, "media");
+    renameSync(media, join(ws.root, "media-away"));
+    try {
+      const r = await runIngest(ws, {});
+      expect(r.kept).toBe(files);
+      expect(saved()).toHaveLength(files);
+      expect(r.skipped.some((s) => s.reason === "folder not found")).toBe(true);
+    } finally {
+      renameSync(join(ws.root, "media-away"), media);
+    }
+  });
+
+  test("kept items follow a changed time zone without being read again", async () => {
+    const original = config();
+    setConfig({ ...original, timezone: "Asia/Tokyo" });
+    try {
+      await runIngest(ws, {});
+      const video = saved().find((i) => i.type === "video" && i.timeSource === "video-meta")!;
+      expect(video.takenAt).toMatch(/\+09:00$/);
+    } finally {
+      setConfig(original);
+      await runIngest(ws, {});
+    }
+  });
+
+  test("rebuilding media.json reuses the proxies already made", async () => {
+    const video = saved().find((i) => i.type === "video")!;
+    const small = join(ws.root, "proxies", video.files.small!);
+    const before = statSync(small).mtimeMs;
+    rmSync(join(ws.root, "media.json"));
+    const r = await runIngest(ws, {});
+    expect(r.added).toBe(files);
+    expect(statSync(small).mtimeMs).toBe(before);
+  }, 120_000);
 
   test("a file that disappeared is dropped from media.json", async () => {
     const gone = saved().find((i) => i.type === "photo")!;
