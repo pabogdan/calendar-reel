@@ -14,6 +14,7 @@ export type Storyboard = { fps: number; totalFrames: number; rows: number; shots
 
 export const TILT = 65;
 export const FLY_ROWS = 9;          // rows in view at the focus while flying: all seven columns fit the width
+export const FLY_START_ROW = 3.5;     // the focus starts a few weeks in, so January fills the near part of the screen
 export const OPEN_ROWS = 0.55;        // the opening square is a little taller than the screen, so it fills it
 const SECONDS = { opening: 2, pullback: 2.5, fade: 0.5, strip: 4, hold: 0.8, minFlyover: 15 };
 
@@ -36,7 +37,7 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
   ];
   const starts = snapToBeats(lengths.map((_, i) => lengths.slice(0, i).reduce((n, [, l]) => n + l, 0)), total, config, fps);
 
-  const flyStart: Camera = { row: 0.5, col: 3.5, rowsVisible: FLY_ROWS, tilt: TILT };
+  const flyStart: Camera = { row: FLY_START_ROW, col: 3.5, rowsVisible: FLY_ROWS, tilt: TILT };
   const flyEnd: Camera = { ...flyStart, row: rows - 0.5 };
   const openCam: Camera = { row: (openingCell?.row ?? 0) + 0.5, col: (openingCell?.col ?? 3) + 0.5, rowsVisible: OPEN_ROWS, tilt: 0 };
   const stripCam: Camera = { row: rows / 2, col: 3.5, rowsVisible: rows + 1, tilt: 0 };
@@ -55,7 +56,7 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
   return { fps, totalFrames: total, rows, shots, captions };
 }
 
-/** Constant speed from the first week to the last, holding over the row of each featured event. */
+/** Constant speed from the start row to the last week, holding over the row of each featured event. */
 function flyoverKeys(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows: number, frames: number, hold: number,
   base: Camera, shotStart: number, captions: Caption[] | null): Shot["keys"] {
   const stops = new Map<number, string>();
@@ -66,18 +67,20 @@ function flyoverKeys(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows
   const rowsSorted = [...stops.keys()].sort((a, b) => a - b);
   const holdFrames = rowsSorted.length ? Math.min(hold, Math.floor((frames * 0.5) / rowsSorted.length)) : 0;
   const moving = frames - holdFrames * rowsSorted.length;
-  const distance = rows - 1;
-  const keys: Shot["keys"] = [{ frame: 0, camera: { ...base, row: 0.5 } }];
+  const end = rows - 0.5;
+  const keys: Shot["keys"] = [{ frame: 0, camera: base }];
   let held = 0;
   for (const row of rowsSorted) {
-    const arrive = Math.round((moving * row) / distance) + held;
-    const camera = { ...base, row: row + 0.5 };
+    // An event in the first weeks is held at the start: it is already close to the camera there.
+    const at = Math.max(base.row, row + 0.5);
+    const arrive = Math.round((moving * (at - base.row)) / (end - base.row)) + held;
+    const camera = { ...base, row: at };
     if (arrive > keys.at(-1)!.frame) keys.push({ frame: arrive, camera });
     keys.push({ frame: arrive + holdFrames, camera });
     captions?.push({ start: shotStart + arrive, frames: holdFrames, text: stops.get(row)! });
     held += holdFrames;
   }
-  if (keys.at(-1)!.frame < frames) keys.push({ frame: frames, camera: { ...base, row: rows - 0.5 } });
+  if (keys.at(-1)!.frame < frames) keys.push({ frame: frames, camera: { ...base, row: end } });
   else keys.at(-1)!.frame = frames;
   return keys;
 }

@@ -57,10 +57,10 @@ export function cameraTransform(cam: Camera, view: View, rows: number, flipped: 
   return `translate(${view.width / 2}px, ${cy}px) perspective(${PERSPECTIVE}px) rotateX(${cam.tilt}deg) scale(${scale}) translate(${-x}px, ${-y}px)`;
 }
 
-/** Rows worth drawing: a few behind the camera, far ahead towards the horizon when tilted. */
+/** Rows worth drawing: those between the focus and the bottom of the screen, and far ahead towards the horizon when tilted. */
 export function visibleRows(cam: Camera, rows: number): [number, number] {
   const tilted = cam.tilt >= 30;
-  const behind = tilted ? 2 : cam.rowsVisible * 0.75 + 1;
+  const behind = tilted ? 6 : cam.rowsVisible * 0.75 + 1;
   const ahead = tilted ? cam.rowsVisible * 4 : cam.rowsVisible * 0.75 + 1;
   return [Math.max(0, Math.floor(cam.row - behind)), Math.min(rows - 1, Math.ceil(cam.row + ahead))];
 }

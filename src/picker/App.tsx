@@ -1,0 +1,102 @@
+/** The picker: the year grid on the left, the selected day's events and footage on the right. */
+import { useEffect, useMemo, useState } from "react";
+import type { State } from "../server/state";
+import type { Picks } from "../shared/schema";
+import { Grid } from "../ui/Grid";
+import { createApi, type RenderStatus } from "./api";
+import { EventPanel } from "./EventPanel";
+import { UnmatchedTray } from "./UnmatchedTray";
+
+const api = createApi();
+
+export function App() {
+  const [state, setState] = useState<State>();
+  const [error, setError] = useState<string>();
+  const [selected, setSelected] = useState<string>();
+  const [render, setRender] = useState<RenderStatus>({ state: "idle", progress: 0 });
+
+  useEffect(() => {
+    api.getState().then(setState, (e: Error) => setError(e.message));
+    api.renderStatus().then(setRender, () => {});
+  }, []);
+
+  useEffect(() => {
+    if (render.state !== "running") return;
+    const t = setInterval(() => api.renderStatus().then(setRender, () => {}), 1000);
+    return () => clearInterval(t);
+  }, [render.state]);
+
+  const save = async (picks: Picks) => {
+    try {
+      setState(await api.savePicks(picks));
+      setError(undefined);
+    } catch (e) {
+      setError(`Not saved: ${(e as Error).message}`);
+    }
+  };
+
+  const byEvent = useMemo(() => new Map(state?.resolved.events.map((r) => [r.event.id, r]) ?? []), [state]);
+  if (!state) return <p style={{ padding: 16 }}>{error ?? "Loading..."}</p>;
+
+  const cell = state.cells.find((c) => c.date === selected);
+  const openingEvent = state.resolved.opening?.eventId;
+  const unreviewed = state.resolved.events.filter((r) => !r.reviewed && r.items.length).length;
+
+  return (
+    <>
+      <header>
+        <h1>{state.config.year} · pick your footage</h1>
+        <span className="muted">{unreviewed ? `${unreviewed} events still on suggestions` : "every event reviewed"}</span>
+        <button onClick={() => window.open("http://localhost:3000", "_blank")} title="Start it with: npm run studio">Preview in Studio</button>
+        <button
+          className="primary"
+          disabled={render.state === "running"}
+          onClick={() => api.startRender().then(setRender, (e: Error) => setError(e.message))}
+        >
+          {render.state === "running" ? `Rendering ${Math.round(render.progress * 100)}%` : "Render"}
+        </button>
+      </header>
+      {render.state === "done" && <p className="notice">Rendered: {render.output}</p>}
+      {render.state === "failed" && <p className="notice error">Render failed: {render.error}</p>}
+      {error && <p className="notice error">{error}</p>}
+      {state.warnings.length > 0 && <p className="notice">{state.warnings.join(" · ")}</p>}
+      <div className="layout">
+        <div className="gridpane">
+          <Grid
+            cells={state.cells}
+            cellPx={30}
+            gapPx={5}
+            monthLabels
+            selected={selected}
+            onSelect={(c) => setSelected(c.date)}
+            renderSquare={(c) => {
+              const r = c.eventIds.map((id) => byEvent.get(id)).find(Boolean);
+              if (!r) return null;
+              return (
+                <div style={{ width: "100%", height: "100%", position: "relative", opacity: r.reviewed || !r.items.length ? 1 : 0.55 }}>
+                  {r.cover && <img src={api.mediaUrl(r.cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+                  {r.feature && <span style={{ position: "absolute", right: 2, bottom: 2, width: 7, height: 7, borderRadius: 4, background: "#fff" }} />}
+                  {r.event.id === openingEvent && <span style={{ position: "absolute", left: 1, top: -3, fontSize: 13, color: "#ffd34d" }}>★</span>}
+                </div>
+              );
+            }}
+          />
+        </div>
+        <div>
+          {cell ? (
+            <EventPanel key={cell.date} state={state} cell={cell} api={api} save={save} />
+          ) : (
+            <div className="panel">
+              <h2>Pick a day</h2>
+              <p className="sub">
+                Click a square. Coloured squares have events; dimmed ones still use suggested footage. A dot marks events the camera
+                lingers over, a star the opening moment.
+              </p>
+            </div>
+          )}
+          <UnmatchedTray state={state} api={api} save={save} />
+        </div>
+      </div>
+    </>
+  );
+}

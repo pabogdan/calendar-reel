@@ -46,6 +46,7 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
 
   test("a rotated clip is reported and proxied upright", async () => {
     const rotated = saved().find((i) => i.path.includes("rotated"))!;
+    expect(rotated.timeSource).toBe("video-meta");
     expect(rotated.height).toBeGreaterThan(rotated.width);
     const small = await probe(join(ws.root, "proxies", rotated.files.small!));
     expect(small.height).toBeGreaterThan(small.width);

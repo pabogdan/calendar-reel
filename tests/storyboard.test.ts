@@ -35,7 +35,7 @@ test("the opening holds on the opening event's square, then the camera rises to 
   expect(pullback.frames).toBe(75);
   expect(opening.keys[0].camera).toMatchObject({ row: 15.5, col: 2.5, tilt: 0 });   // 15 April 2026: row 15, Wednesday
   expect(pullback.keys.at(-1)!.camera).toEqual(flyover.keys[0].camera);
-  expect(flyover.keys[0].camera).toMatchObject({ row: 0.5, tilt: 65 });
+  expect(flyover.keys[0].camera).toMatchObject({ row: 3.5, tilt: 65 });   // January fills the near part of the screen
 });
 
 test("the flyover runs over every week", () => {

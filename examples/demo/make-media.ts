@@ -44,7 +44,8 @@ export async function makeDemoMedia(dir: string): Promise<number> {
       "-metadata", `creation_time=${utc}`, encoded]);
     if (rotated) {
       // A phone clip stored landscape with a rotation flag; the flag only survives a stream copy.
-      await run("ffmpeg", ["-y", "-v", "error", "-i", encoded, "-c", "copy", "-metadata:s:v:0", "rotate=90", out]);
+      await run("ffmpeg", ["-y", "-v", "error", "-i", encoded, "-c", "copy", "-metadata:s:v:0", "rotate=90",
+        "-metadata", `creation_time=${utc}`, out]);
       rmSync(encoded);
     }
   }

@@ -49,10 +49,9 @@ test("a camera on a cell's centre points at the middle of the square, not of its
   expect(cameraTransform(cam(10.5, 65), { width: 1080, height: 1920 }, 53, true)).toContain("translate(-386px, -4754px)");
 });
 
-test("visible rows include the camera row and at most 2 rows behind it when tilted", () => {
+test("visible rows reach the bottom of the screen behind the focus when tilted, and far ahead", () => {
   const [from, to] = visibleRows(cam(20, 65), 53);
-  expect(from).toBeGreaterThanOrEqual(18);
-  expect(from).toBeLessThanOrEqual(20);
+  expect(from).toBe(14);
   expect(to).toBeGreaterThan(30);
   expect(visibleRows(cam(26.5, 0, 54), 53)).toEqual([0, 52]);
 });
