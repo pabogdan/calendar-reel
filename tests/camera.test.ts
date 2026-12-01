@@ -1,0 +1,55 @@
+import { expect, test } from "vitest";
+import { cameraAt, cameraTransform, stripCellPx, visibleRows } from "../src/shared/camera";
+import type { Storyboard } from "../src/shared/storyboard";
+
+const cam = (row: number, tilt: number, rowsVisible = 9) => ({ row, col: 3.5, rowsVisible, tilt });
+
+const sb: Storyboard = {
+  fps: 30,
+  totalFrames: 300,
+  rows: 53,
+  captions: [],
+  shots: [
+    { type: "flyover", start: 0, frames: 150, keys: [{ frame: 0, camera: cam(0.5, 65) }, { frame: 150, camera: cam(52.5, 65) }] },
+    { type: "fade", start: 150, frames: 30, keys: [{ frame: 0, camera: cam(52.5, 65) }, { frame: 30, camera: cam(52.5, 65) }] },
+    { type: "strip", start: 180, frames: 120, keys: [{ frame: 0, camera: cam(26.5, 0, 54) }, { frame: 120, camera: cam(26.5, 0, 54) }] },
+  ],
+};
+
+test("the camera moves between keys and reports its shot", () => {
+  expect(cameraAt(sb, 0)).toMatchObject({ row: 0.5, shot: "flyover" });
+  expect(cameraAt(sb, 75).row).toBeCloseTo(26.5, 5);           // flyover segments are linear
+  expect(cameraAt(sb, 200)).toMatchObject({ row: 26.5, tilt: 0, shot: "strip" });
+  expect(cameraAt(sb, 999).shot).toBe("strip");                 // past the end holds the last frame
+});
+
+test("the fade is fully black at the end of the fade shot and clear 10 frames into the strip", () => {
+  expect(cameraAt(sb, 150).fade).toBe(0);
+  expect(cameraAt(sb, 179).fade).toBeGreaterThan(0.95);
+  expect(cameraAt(sb, 180).fade).toBe(1);
+  expect(cameraAt(sb, 190).fade).toBe(0);
+});
+
+test("a reel without an opening fades in from black", () => {
+  expect(cameraAt(sb, 0).fade).toBe(1);
+  expect(cameraAt(sb, 15).fade).toBe(0);
+});
+
+test("the transform tilts by the camera's angle and puts the vanishing point at the focus", () => {
+  const t = cameraTransform(cam(10, 65), { width: 1080, height: 1920 }, 53, true);
+  expect(t).toContain("rotateX(65deg)");
+  expect(t.indexOf("perspective(")).toBeGreaterThan(t.indexOf("translate("));
+  expect(cameraTransform(cam(10, 0), { width: 1080, height: 1920 }, 53, false)).toContain("rotateX(0deg)");
+});
+
+test("visible rows include the camera row and at most 2 rows behind it when tilted", () => {
+  const [from, to] = visibleRows(cam(20, 65), 53);
+  expect(from).toBeGreaterThanOrEqual(18);
+  expect(from).toBeLessThanOrEqual(20);
+  expect(to).toBeGreaterThan(30);
+  expect(visibleRows(cam(26.5, 0, 54), 53)).toEqual([0, 52]);
+});
+
+test("the strip's cells fit inside Instagram's safe area", () => {
+  expect(stripCellPx(53)).toBe(24);
+});
