@@ -1,0 +1,109 @@
+{
+  "$ref": "#/definitions/reel.config",
+  "definitions": {
+    "reel.config": {
+      "type": "object",
+      "properties": {
+        "media": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timezone": {
+          "type": "string"
+        },
+        "nightEndsAt": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 23,
+          "default": 6
+        },
+        "kinds": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {
+            "concert": "#3987e5",
+            "festival": "#d95926",
+            "comedy": "#199e70",
+            "other": "#c98500"
+          }
+        },
+        "year": {
+          "type": "integer"
+        },
+        "until": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "title": {
+          "type": "string"
+        },
+        "closing": {
+          "type": "string"
+        },
+        "tempo": {
+          "type": "object",
+          "properties": {
+            "bpm": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "offset": {
+              "type": "number",
+              "minimum": 0,
+              "default": 0
+            }
+          },
+          "required": [
+            "bpm"
+          ],
+          "additionalProperties": false
+        },
+        "maxSeconds": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "default": 35
+        },
+        "captions": {
+          "type": "boolean",
+          "default": true
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "width": {
+              "type": "integer"
+            },
+            "height": {
+              "type": "integer"
+            },
+            "fps": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "width",
+            "height",
+            "fps"
+          ],
+          "additionalProperties": false,
+          "default": {
+            "width": 1080,
+            "height": 1920,
+            "fps": 30
+          }
+        }
+      },
+      "required": [
+        "media",
+        "timezone",
+        "year"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}

@@ -1,0 +1,113 @@
+/** Schemas for every data file in a workspace. Unknown keys are stripped, so money fields never survive an import. */
+import { z } from "zod";
+
+const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "expected a date as YYYY-MM-DD");
+
+export const DEFAULT_KINDS: Record<string, string> = {
+  concert: "#3987e5",
+  festival: "#d95926",
+  comedy: "#199e70",
+  other: "#c98500",
+};
+
+export const Config = z.object({
+  media: z.array(z.string()),
+  timezone: z.string(),
+  nightEndsAt: z.number().int().min(0).max(23).default(6),
+  kinds: z.record(z.string()).default(DEFAULT_KINDS).transform((k) => ({ ...DEFAULT_KINDS, ...k })),
+  year: z.number().int(),
+  until: isoDate.optional(),
+  title: z.string().optional(),
+  closing: z.string().optional(),
+  tempo: z.object({ bpm: z.number().positive(), offset: z.number().min(0).default(0) }).optional(),
+  maxSeconds: z.number().positive().default(35),
+  captions: z.boolean().default(true),
+  output: z
+    .object({ width: z.number().int(), height: z.number().int(), fps: z.number().int() })
+    .default({ width: 1080, height: 1920, fps: 30 }),
+});
+export type Config = z.infer<typeof Config>;
+
+export const Event = z.object({
+  id: z.string(),
+  date: isoDate,
+  until: isoDate.optional(),
+  name: z.string().min(1),
+  kind: z.string().default("other"),
+  venue: z.string().optional(),
+  city: z.string().optional(),
+});
+export type Event = z.infer<typeof Event>;
+
+const EventInput = Event.extend({ id: z.string().optional() });
+
+export function slug(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function eventId(e: { date: string; name: string }): string {
+  return `${e.date}-${slug(e.name)}`;
+}
+
+/** Events from any JSON value; fills missing ids and drops unknown fields. */
+export function parseEvents(raw: unknown): Event[] {
+  return z.array(EventInput).parse(raw).map((e) => ({ ...e, id: e.id ?? eventId(e) }));
+}
+
+export const Trip = z.object({
+  from: isoDate,
+  to: isoDate,
+  label: z.string().optional(),
+  kind: z.enum(["work", "fun", "other"]).default("other"),
+  timezone: z.string().optional(),
+});
+export type Trip = z.infer<typeof Trip>;
+
+export const MediaItem = z.object({
+  id: z.string(),
+  path: z.string(),
+  folder: z.string(),
+  type: z.enum(["photo", "video"]),
+  takenAt: z.string(),
+  timeSource: z.enum(["exif", "video-meta", "filename", "file-date"]),
+  width: z.number(),
+  height: z.number(),
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+  duration: z.number().optional(),
+  files: z.object({
+    large: z.string().optional(),
+    small: z.string().optional(),
+    thumb: z.string(),
+    posters: z.array(z.string()),
+  }),
+});
+export type MediaItem = z.infer<typeof MediaItem>;
+
+export const ItemRef = z.object({
+  media: z.string(),
+  in: z.number().min(0).optional(),
+  out: z.number().min(0).optional(),
+});
+export type ItemRef = z.infer<typeof ItemRef>;
+
+export const EventPicks = z.object({
+  items: z.array(ItemRef),
+  cover: z.string().optional(),
+  feature: z.boolean().optional(),
+});
+export type EventPicks = z.infer<typeof EventPicks>;
+
+export const Picks = z.object({
+  opening: ItemRef.optional(),
+  events: z.record(EventPicks).default({}),
+  hidden: z.array(z.string()).default([]),
+  added: z.array(Event).default([]),
+});
+export type Picks = z.infer<typeof Picks>;
+
+export const EMPTY_PICKS: Picks = { events: {}, hidden: [], added: [] };

@@ -1,0 +1,98 @@
+{
+  "$ref": "#/definitions/media",
+  "definitions": {
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "photo",
+              "video"
+            ]
+          },
+          "takenAt": {
+            "type": "string"
+          },
+          "timeSource": {
+            "type": "string",
+            "enum": [
+              "exif",
+              "video-meta",
+              "filename",
+              "file-date"
+            ]
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "rotation": {
+            "type": "number",
+            "enum": [
+              0,
+              90,
+              180,
+              270
+            ]
+          },
+          "duration": {
+            "type": "number"
+          },
+          "files": {
+            "type": "object",
+            "properties": {
+              "large": {
+                "type": "string"
+              },
+              "small": {
+                "type": "string"
+              },
+              "thumb": {
+                "type": "string"
+              },
+              "posters": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "thumb",
+              "posters"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "path",
+          "folder",
+          "type",
+          "takenAt",
+          "timeSource",
+          "width",
+          "height",
+          "rotation",
+          "files"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "$schema": "http://json-schema.org/draft-07/schema#"
+}
