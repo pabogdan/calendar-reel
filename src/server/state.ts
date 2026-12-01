@@ -23,7 +23,10 @@ export type State = {
 };
 
 export function loadState(ws: Workspace, today: string, picksOverride?: Picks): State {
-  const config = readJson(ws, "reel.config.json", Config);
+  const stated = readJson(ws, "reel.config.json", Config);
+  // Without `until`, the year runs up to today (all of it once the year is over).
+  const yearEnd = `${stated.year}-12-31`;
+  const config: Config = { ...stated, until: stated.until ?? (today < yearEnd ? today : yearEnd) };
   const events = parseEvents(readJson(ws, "events.json", z.unknown(), []));
   const trips = readJson(ws, "trips.json", z.array(Trip), []);
   const media = readJson(ws, "media.json", z.array(MediaItem), []).filter(

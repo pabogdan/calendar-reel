@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../src/server/app";
+import { loadState } from "../src/server/state";
 import { media } from "./helpers";
 
 const root = mkdtempSync(join(tmpdir(), "reel-server-"));
@@ -40,6 +41,19 @@ test("state lists only this year's media, with matches and suggestions", async (
   expect(s.matched.byEvent["2026-03-13-alpha"]).toEqual([inYear.id]);
   expect(s.resolved.events[0].reviewed).toBe(false);
   expect(s.cells).toHaveLength(365);
+});
+
+test("without `until` the year runs up to today: later events are left out", async () => {
+  const later = mkdtempSync(join(tmpdir(), "reel-until-"));
+  writeFileSync(join(later, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(later, "events.json"), JSON.stringify([
+    { date: "2026-11-20", name: "Past", kind: "concert" },
+    { date: "2026-12-20", name: "Coming", kind: "concert" },
+  ]));
+  const s = loadState({ root: later }, "2026-12-01");
+  expect(s.resolved.events.map((r) => r.event.name)).toEqual(["Past"]);
+  expect(s.closing).toBe("2026 · 1 event");
+  expect(loadState({ root: later }, "2027-01-15").resolved.events).toHaveLength(2);   // after the year: all of it
 });
 
 test("invalid picks are refused and the file is left alone", async () => {
