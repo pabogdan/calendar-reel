@@ -7,9 +7,10 @@ function upright(rotation: number): string[] {
   return rotation === 90 ? ["transpose=1"] : rotation === 270 ? ["transpose=2"] : rotation === 180 ? ["hflip,vflip"] : [];
 }
 
-/** H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. */
-export function videoProxyArgs(input: string, output: string, side: number): string[] {
-  return ["-y", "-v", "error", "-i", input, "-an", "-vf", longSide(side),
+/** H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only that part. */
+export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }): string[] {
+  const part = window ? ["-ss", String(window.start), "-to", String(window.end)] : [];
+  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", longSide(side),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output];
 }
 

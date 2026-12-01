@@ -42,7 +42,8 @@ if (command === "picker") {
   spawn(npx, ["remotion", "studio", ENTRY, `--props=${props}`], { stdio: "inherit", shell: process.platform === "win32" });
 } else if (command === "render") {
   const server = await start();
-  console.log("Rendering...");
+  await fetch(`${publicUrl}/api/prepare`, { method: "POST" });   // full-size copy of the opening first
+console.log("Rendering...");
   let last = -1;
   const out = await renderReel({
     dataUrl: `${publicUrl}/api/reel`,

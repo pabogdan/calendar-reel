@@ -18,7 +18,7 @@ Check a render with `ffprobe -v error -show_entries stream=width,height,r_frame_
 | A square is plain colour where footage was expected | The event has no picked or matched footage, or its media was hidden or deleted (the picker lists warnings at the top). Run `npm run ingest` if files were added. |
 | `status code of 404` for `/media/...` | Proxies are missing: a workspace was moved or `proxies/` deleted. Delete `media.json` and run ingest again. |
 | The opening looks soft | The full-size copy could not be made (ffmpeg error on the original). Check the original plays; the reel falls back to the 720 px copy. |
-| Very slow first render | The opening's full-size copy is made once; later renders reuse it. |
+| The opening looks soft on the first render from the command line | Its full-size copy is made just before the render; if ffmpeg failed on the original, the 720 px copy is used. |
 | Out of memory or crashes on big years | Lower Remotion's concurrency: set `concurrency: 2` in `renderMedia` in `src/server/render.ts`. |
 
 Before posting, watch the whole render once (see `reel-privacy`).

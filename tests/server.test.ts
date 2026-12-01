@@ -93,22 +93,30 @@ test("reel data uses absolute URLs by id and carries a storyboard", async () => 
   expect(r.closing).toBe("2026 · 1 event");
 });
 
-test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening clip gets a full-size copy, made once when the reel data is asked for", async () => {
+test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening gets a full-size copy of its window, made ahead of the render, never half-written", async () => {
   const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-"));
   const clip = join(hqRoot, "clip.mp4");
-  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1", "-pix_fmt", "yuv420p", clip]);
-  const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 1, files: { small: "v/small.mp4", large: "v/large.mp4", thumb: "v/thumb.jpg", posters: [] } });
+  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=8", "-pix_fmt", "yuv420p", clip]);
+  const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 8, files: { small: "v/small.mp4", large: "v/large.mp4", thumb: "v/thumb.jpg", posters: [] } });
   writeFileSync(join(hqRoot, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
   writeFileSync(join(hqRoot, "events.json"), JSON.stringify([{ date: "2026-03-13", name: "Alpha", kind: "concert" }]));
   writeFileSync(join(hqRoot, "media.json"), JSON.stringify([video]));
+  writeFileSync(join(hqRoot, "picks.json"), JSON.stringify({ opening: { media: video.id, in: 3, out: 5 }, events: {}, hidden: [], added: [] }));
+  // what an interrupted earlier copy leaves behind
+  mkdirSync(join(hqRoot, "proxies", video.id), { recursive: true });
+  writeFileSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5.tmp.mp4"), "half a file");
   const srv = createApp({ root: hqRoot }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
   await new Promise((r) => srv.once("listening", r));
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
   try {
-    const r = await (await fetch(`${url}/api/reel`)).json();
-    expect(r.media[video.id].hq).toBe(`http://x/media/${video.id}/hq`);
-    expect(existsSync(join(hqRoot, "proxies", video.id, "hq.mp4"))).toBe(true);
-    expect((await fetch(`${url}/media/${video.id}/hq`)).status).toBe(200);
+    const before = await (await fetch(`${url}/api/reel`)).json();
+    expect(before.media[video.id].hq).toBeUndefined();            // the reel data never waits for the copy
+    expect((await (await fetch(`${url}/api/prepare`, { method: "POST" })).json()).hq).toBe(true);
+    const after = await (await fetch(`${url}/api/reel`)).json();
+    expect(after.media[video.id]).toMatchObject({ hq: `http://x/media/${video.id}/hq-2.5-5.5`, hqStart: 2.5 });
+    expect(existsSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5.mp4"))).toBe(true);
+    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5`)).status).toBe(200);
+    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5.tmp`)).status).toBe(404);
   } finally {
     srv.close();
   }

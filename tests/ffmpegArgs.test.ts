@@ -18,6 +18,11 @@ test("video proxies have no audio, are H.264 and scale the long side", () => {
   expect(args.join(" ")).toContain("+faststart");
 });
 
+test("a proxy of a window reads only that part of the clip", () => {
+  const args = videoProxyArgs("in.mov", "out.mp4", 1920, { start: 2.5, end: 6 });
+  expect(args.slice(args.indexOf("-ss"), args.indexOf("-i"))).toEqual(["-ss", "2.5", "-to", "6"]);
+});
+
 test("a photo is turned upright from its EXIF rotation, since ffmpeg does not do it for JPEG", () => {
   expect(imageArgs("p.jpg", "o.jpg", 1080, 90).join(" ")).toContain("transpose=1");
   expect(imageArgs("p.jpg", "o.jpg", 1080, 270).join(" ")).toContain("transpose=2");

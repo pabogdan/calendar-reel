@@ -47,7 +47,7 @@ export function OpeningMedia({ item, media }: { item: ItemRef; media: Record<str
   const length = Math.max(fps, Math.round(((item.out ?? m.duration ?? 4) - start) * fps));
   return (
     <Loop durationInFrames={length} layout="none">
-      <OffthreadVideo src={m.hq ?? m.large ?? m.small!} trimBefore={Math.round(start * fps)} muted style={COVER} />
+      <OffthreadVideo src={m.hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (m.hq ? m.hqStart ?? 0 : 0)) * fps)} muted style={COVER} />
     </Loop>
   );
 }

@@ -1,13 +1,13 @@
 /** The local server: workspace state and picks for the picker, media by id for both front ends, and render jobs. */
 import express, { type NextFunction, type Request, type Response } from "express";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
-import { Picks, type MediaItem } from "../shared/schema";
+import { Picks } from "../shared/schema";
 import { writeJsonAtomic, type Workspace } from "../shared/workspace";
-import { loadState, reelData } from "./state";
+import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
 export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn };
@@ -15,6 +15,7 @@ type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; ou
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const HQ_SIDE = 1920;
+const HQ_MARGIN = 0.5;   // seconds kept either side of the opening's trim
 const today = () => new Date().toLocaleDateString("sv-SE");   // YYYY-MM-DD in local time
 
 export function createApp(workspace: Workspace, opts: AppOptions): express.Express {
@@ -30,7 +31,9 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   app.use(express.json({ limit: "5mb" }));
 
   app.get("/api/state", (_req, res) => {
-    res.json(loadState(ws, day()));
+    const state = loadState(ws, day());
+    void prepare(state);
+    res.json(state);
   });
 
   app.put("/api/picks", (req, res) => {
@@ -41,6 +44,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     }
     const state = loadState(ws, day(), parsed.data);
     writeJsonAtomic(ws, "picks.json", parsed.data);
+    void prepare(state);
     res.json(state);
   });
 
@@ -50,7 +54,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     const poster = /^poster-(\d+)$/.exec(v);
     const file = !item ? undefined
       : v === "large" || v === "small" || v === "thumb" ? item.files[v]
-      : v === "hq" ? (existsSync(hqFile(item.id)) ? `${item.id}/hq.mp4` : undefined)
+      : /^hq-\d+\.\d-\d+\.\d$/.test(v) ? (existsSync(hqPath(item.id, v)) ? `${item.id}/${v}.mp4` : undefined)
       : poster ? item.files.posters[Number(poster[1]) - 1] : undefined;
     if (!file) {
       res.sendStatus(404);
@@ -61,27 +65,46 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     });
   });
 
-  // The opening fills the screen, so it gets a full-size copy, made the first time the reel asks for it.
+  // The opening fills the screen, so its window gets a full-size copy. It is made ahead (when the picker loads or saves, and
+  // before a render), written under a temporary name and renamed when complete; the reel data never waits for it.
   const making = new Map<string, Promise<boolean>>();
-  const hqFile = (id: string) => join(ws.root, "proxies", id, "hq.mp4");
-  const ensureHq = (item: MediaItem) => {
-    if (existsSync(hqFile(item.id))) return Promise.resolve(true);
-    if (!making.has(item.id)) {
-      making.set(item.id, run("ffmpeg", videoProxyArgs(item.path, hqFile(item.id), HQ_SIDE)).then(() => true, () => false)
-        .finally(() => making.delete(item.id)));
+  const hqPath = (id: string, name: string) => join(ws.root, "proxies", id, `${name}.mp4`);
+  const openingCopy = (state: State) => {
+    const o = state.resolved.opening;
+    const item = o && state.media.find((m) => m.id === o.media);
+    if (!o || !item || item.type !== "video") return undefined;
+    const length = item.duration ?? o.out ?? 4;
+    const start = Math.max(0, Math.round(((o.in ?? 0) - HQ_MARGIN) * 10) / 10);
+    const end = Math.min(length, Math.round(((o.out ?? length) + HQ_MARGIN) * 10) / 10);
+    return { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}` };
+  };
+  const prepare = (state: State): Promise<boolean> => {
+    const copy = openingCopy(state);
+    if (!copy) return Promise.resolve(false);
+    const file = hqPath(copy.item.id, copy.name);
+    if (existsSync(file)) return Promise.resolve(true);
+    if (!making.has(file)) {
+      const tmp = file.replace(/\.mp4$/, ".tmp.mp4");
+      mkdirSync(dirname(file), { recursive: true });
+      making.set(file, run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy))
+        .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
+        .finally(() => making.delete(file)));
     }
-    return making.get(item.id)!;
+    return making.get(file)!;
+  };
+  const ready = (state: State) => {
+    const copy = openingCopy(state);
+    return copy && existsSync(hqPath(copy.item.id, copy.name))
+      ? new Map([[copy.item.id, { name: copy.name, start: copy.start }]]) : new Map();
   };
 
-  app.get("/api/reel", async (_req, res) => {
+  app.get("/api/reel", (_req, res) => {
     const state = loadState(ws, day());
-    const opening = state.resolved.opening && state.media.find((m) => m.id === state.resolved.opening!.media);
-    const hq = new Set<string>();
-    if (opening?.type === "video") {
-      mkdirSync(dirname(hqFile(opening.id)), { recursive: true });
-      if (await ensureHq(opening)) hq.add(opening.id);
-    }
-    res.json(reelData(state, opts.publicUrl, hq));
+    res.json(reelData(state, opts.publicUrl, ready(state)));
+  });
+
+  app.post("/api/prepare", async (_req, res) => {
+    res.json({ hq: await prepare(loadState(ws, day())) });
   });
 
   app.post("/api/render", (_req, res) => {
@@ -93,13 +116,14 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       res.status(501).json({ error: "Rendering is not available in this server" });
       return;
     }
-    const { config } = loadState(ws, day());
+    const state = loadState(ws, day());
+    const { config } = state;
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
     mkdirSync(join(ws.root, "out"), { recursive: true });
     const outFile = join(ws.root, "out", `reel-${config.year}-${stamp}.mp4`);
     job = { state: "running", progress: 0 };
-    opts
-      .render({ dataUrl: `${opts.publicUrl}/api/reel`, outFile, onProgress: (p) => (job.progress = p) })
+    prepare(state)
+      .then(() => opts.render!({ dataUrl: `${opts.publicUrl}/api/reel`, outFile, onProgress: (p) => (job.progress = p) }))
       .then((output) => (job = { state: "done", progress: 1, output }))
       .catch((err: Error) => (job = { state: "failed", progress: job.progress, error: err.message }));
     res.status(202).json(job);
