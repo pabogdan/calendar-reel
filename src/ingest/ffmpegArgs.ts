@@ -2,7 +2,7 @@
 
 const longSide = (n: number) => `scale='if(gte(iw,ih),${n},-2)':'if(gte(iw,ih),-2,${n})'`;
 
-/** JPEG EXIF rotation is not applied by ffmpeg, so turn photos upright explicitly. */
+/** Photos are turned upright explicitly from their EXIF orientation; `-noautorotate` stops builds that also do it from turning them twice. */
 function upright(rotation: number): string[] {
   return rotation === 90 ? ["transpose=1"] : rotation === 270 ? ["transpose=2"] : rotation === 180 ? ["hflip,vflip"] : [];
 }
@@ -14,7 +14,7 @@ export function videoProxyArgs(input: string, output: string, side: number): str
 }
 
 export function imageArgs(input: string, output: string, side: number, rotation = 0): string[] {
-  return ["-y", "-v", "error", "-i", input, "-vf", [...upright(rotation), longSide(side)].join(","),
+  return ["-y", "-v", "error", "-noautorotate", "-i", input, "-vf", [...upright(rotation), longSide(side)].join(","),
     "-frames:v", "1", "-q:v", "3", output];
 }
 
@@ -22,7 +22,7 @@ export function imageArgs(input: string, output: string, side: number, rotation 
 export function thumbArgs(input: string, output: string, size = 256, rotation = 0, at?: number): string[] {
   const seek = at === undefined ? [] : ["-ss", String(at)];
   const vf = [...upright(rotation), `scale=${size}:${size}:force_original_aspect_ratio=increase`, `crop=${size}:${size}`];
-  return ["-y", "-v", "error", ...seek, "-i", input, "-vf", vf.join(","), "-frames:v", "1", "-q:v", "4", output];
+  return ["-y", "-v", "error", ...seek, "-noautorotate", "-i", input, "-vf", vf.join(","), "-frames:v", "1", "-q:v", "4", output];
 }
 
 /** `count` square stills spread evenly over a clip of `duration` seconds. */

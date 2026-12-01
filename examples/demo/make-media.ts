@@ -1,5 +1,5 @@
 /** Generates invented sample media for the demo, so the repo works without anyone's own photos. */
-import { copyFileSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../../src/ingest/exec";
@@ -54,7 +54,30 @@ export async function makeDemoMedia(dir: string): Promise<number> {
     mkdirSync(dirname(out), { recursive: true });
     await run("ffmpeg", ["-y", "-v", "error", ...source(hue), "-frames:v", "1", "-q:v", "3", out]);
   }
-  return CLIPS.length + STILLS.length;
+  // A portrait photo the way phones store it: landscape pixels plus EXIF Orientation 6 ("turn 90° clockwise to view").
+  const portrait = join(dir, "Velvet Static", "portrait-20260124_214500.jpg");
+  await run("ffmpeg", ["-y", "-v", "error", ...source(200), "-frames:v", "1", "-q:v", "3", portrait]);
+  writeFileSync(portrait, withOrientation(readFileSync(portrait), 6));
+  return CLIPS.length + STILLS.length + 1;
+}
+
+/** Inserts a minimal EXIF segment holding only the Orientation tag right after the JPEG's start marker. */
+function withOrientation(jpeg: Buffer, orientation: number): Buffer {
+  const tiff = Buffer.alloc(26);
+  tiff.write("II", 0, "ascii");                 // little-endian TIFF header
+  tiff.writeUInt16LE(42, 2);
+  tiff.writeUInt32LE(8, 4);                     // first IFD right after the header
+  tiff.writeUInt16LE(1, 8);                     // one entry
+  tiff.writeUInt16LE(0x0112, 10);               // Orientation
+  tiff.writeUInt16LE(3, 12);                    // SHORT
+  tiff.writeUInt32LE(1, 14);                    // count 1
+  tiff.writeUInt16LE(orientation, 18);
+  tiff.writeUInt32LE(0, 22);                    // no next IFD
+  const payload = Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]);
+  const marker = Buffer.alloc(4);
+  marker.writeUInt16BE(0xffe1, 0);
+  marker.writeUInt16BE(payload.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), marker, payload, jpeg.subarray(2)]);
 }
 
 /** A complete demo workspace in `root`: media, events, trips and a config pointing at the media. Returns the file count. */

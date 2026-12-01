@@ -52,6 +52,13 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
     expect(small.height).toBeGreaterThan(small.width);
   });
 
+  test("a portrait photo stored sideways with EXIF orientation 6 is proxied upright, turned once", async () => {
+    const portrait = saved().find((i) => i.path.includes("portrait"))!;
+    expect(portrait.height).toBeGreaterThan(portrait.width);
+    const large = await probe(join(ws.root, "proxies", portrait.files.large!));
+    expect(large.height).toBeGreaterThan(large.width);
+  });
+
   test("a folder with a comma and accented letters is read", () => {
     expect(saved().some((i) => i.folder === "Live, Ünïcode")).toBe(true);
   });
