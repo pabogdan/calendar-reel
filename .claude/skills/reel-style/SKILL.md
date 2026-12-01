@@ -1,0 +1,37 @@
+---
+name: reel-style
+description: Use when someone wants their reel to look or move differently - colours, how long each part lasts, the camera angle or speed, captions, closing text, fonts, cutting to the beat of a song.
+---
+
+# Changing the look
+
+Change settings before code. Re-render after each change (`npm run render`, or the Render button) and look at the result; `npm run studio` lets you scrub through frames without rendering.
+
+## Settings (workspace `reel.config.json`)
+
+| Want | Setting |
+|---|---|
+| Different colours per kind | `kinds`: `{ "concert": "#hex", ... }` |
+| Shorter or longer reel | `maxSeconds` (default 35); the fly-over takes up the difference |
+| Cuts on the beat of a song | `tempo`: `{ "bpm": 128, "offset": 0.2 }` (offset = time of the first beat in seconds) |
+| No event names during the fly-over | `captions: false` |
+| Own closing line | `closing`: replaces "2026 · 12 events · ..." |
+| Small line above the year | `title` |
+| Leave out the rest of the year | `until`: last day shown |
+
+Which events the camera lingers over, which clip opens the reel, and what plays in each square are chosen in the picker, not here.
+
+## Code (when settings are not enough)
+
+| Want | Where |
+|---|---|
+| Length of opening, pull-back, fade, final strip, linger | `SECONDS` in `src/shared/storyboard.ts` |
+| Tilt angle, rows in view, where the fly-over starts | `TILT`, `FLY_ROWS`, `FLY_START_ROW`, `OPEN_ROWS` in `src/shared/storyboard.ts` |
+| Perspective strength, safe areas | `PERSPECTIVE`, `SAFE` in `src/shared/camera.ts` |
+| How long photos and clips play in a square | `PHOTO_SECONDS`, `MAX_CLIP_SECONDS` in `src/reel/SquareMedia.tsx` |
+| Fonts, caption and closing layout | `src/reel/Overlays.tsx` |
+| Square shape, empty-day colour, trip colours | `src/ui/Grid.tsx` (shared with the picker) |
+
+Run `npm test` after code changes: the storyboard and camera tests pin the shot order, total length and safe areas. If you change a pinned value on purpose, update its test in the same change.
+
+Keep text inside Instagram's safe area: nothing important in the top 250 px or the bottom 350 px.

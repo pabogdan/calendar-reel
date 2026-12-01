@@ -1,0 +1,24 @@
+---
+name: reel-render
+description: Use when rendering a reel to MP4, or when a render fails, hangs, looks wrong, or shows black or missing squares.
+---
+
+# Rendering
+
+`npm run render` starts the local server, renders, prints the MP4's path (in `<workspace>/out/`) and stops. The picker's Render button does the same through the running picker. Output: 1080x1920, 30 fps, H.264, no audio. Instagram's own music is added in the app.
+
+Check a render with `ffprobe -v error -show_entries stream=width,height,r_frame_rate:format=duration -of compact <file>`.
+
+## When it goes wrong
+
+| Symptom | Cause and fix |
+|---|---|
+| `Could not load reel data ... Is the picker server running?` | Studio or a render was started without the server. Use `npm run studio` / `npm run render`, which start it. |
+| `Port 5170 is in use` | A picker is already running. Use its Render button, close it, or set `REEL_PORT`. |
+| A square is plain colour where footage was expected | The event has no picked or matched footage, or its media was hidden or deleted (the picker lists warnings at the top). Run `npm run ingest` if files were added. |
+| `status code of 404` for `/media/...` | Proxies are missing: a workspace was moved or `proxies/` deleted. Delete `media.json` and run ingest again. |
+| The opening looks soft | The full-size copy could not be made (ffmpeg error on the original). Check the original plays; the reel falls back to the 720 px copy. |
+| Very slow first render | The opening's full-size copy is made once; later renders reuse it. |
+| Out of memory or crashes on big years | Lower Remotion's concurrency: set `concurrency: 2` in `renderMedia` in `src/server/render.ts`. |
+
+Before posting, watch the whole render once (see `reel-privacy`).

@@ -1,0 +1,63 @@
+# calendar-reel
+
+Turn a year of concerts, festivals and shows, plus your own photos and videos, into a vertical year-in-review reel.
+
+The reel is built on a contribution-style calendar: one rounded square per day. Every event's square is a tiny window playing that night's footage. The reel opens full screen on one moment, pulls back until it is one square among hundreds, tilts into a slow fly-over of the whole year, fades, and ends on the year as a strip seen from above, every square still playing.
+
+You choose what plays where in a small local picker, then render. Everything runs on your machine; nothing is uploaded.
+
+## Quick start
+
+You need Node 20 or later and ffmpeg (with ffprobe) on your PATH.
+
+```bash
+npm install
+npm run demo        # invented events and generated clips -> examples/demo/workspace/out/demo-reel.mp4
+```
+
+Then, with [Claude Code](https://claude.com/claude-code) in this folder, ask it to set up your own reel: the `reel-setup` skill walks through it. By hand:
+
+1. Make a workspace folder outside this repo and write `reel.local.json` here: `{"workspace": "/path/to/workspace"}`.
+2. In the workspace, write `reel.config.json` (`media` folders, `timezone`, `year`) and `events.json` (see below).
+3. `npm run ingest` reads your media and makes small copies for the reel (re-run any time; it only reads new files).
+4. `npm run picker` opens the picker. Pick footage, trim clips, choose highlights and the opening moment, press Render.
+
+`npm run studio` opens Remotion Studio to scrub through the reel; `npm run render` renders without the picker.
+
+## Your data
+
+Everything personal lives in the workspace, never in this repo.
+
+| File | What | Written by |
+|---|---|---|
+| `reel.config.json` | media folders, time zone, year, optional colours, length, tempo, captions, closing text | you |
+| `events.json` | `{date, name, kind, until?, venue?, city?}` per event | you or the `reel-import-events` skill |
+| `trips.json` | optional `{from, to, kind: work/fun/other, label?, timezone?}`, drawn as outlined areas | you |
+| `media.json` | every photo and video found, with capture time and proxies | `npm run ingest` |
+| `picks.json` | what plays in each square, trims, highlights, opening, hidden items | the picker |
+
+JSON Schemas for all of them are in [`schema/`](schema/). There are no money fields, and imports drop any they find.
+
+Footage is matched to events by capture time (EXIF, video metadata, the file name, or as a last resort the file date). A night lasts until 06:00, so a clip at 00:30 belongs to the evening before. Matching only suggests; the picker decides.
+
+## How it is built
+
+- `src/ingest`: scans folders, reads capture times, makes proxies with ffmpeg.
+- `src/shared`: matching, picks and suggestions, grid layout, storyboard and camera. Pure and tested.
+- `src/server`: a local server (127.0.0.1) for the picker and the renderer.
+- `src/picker`: the footage picker (React, Vite).
+- `src/reel`: the [Remotion](https://www.remotion.dev) composition: the grid under a CSS 3D camera.
+- `src/ui/Grid.tsx`: the grid, shared by the picker and the reel.
+- `.claude/skills`: setup, importing events, styling, rendering, privacy.
+
+`npm test` runs the tests. Tests that need ffmpeg are skipped without it.
+
+## Licences
+
+This repo: MIT. It renders with Remotion, whose licence is free for individuals and for companies of up to three people; larger companies need a [company licence](https://www.remotion.pro/license).
+
+No music is included. Add a track in Instagram; set `tempo` in the config to cut on its beat.
+
+## Privacy
+
+Read the `reel-privacy` skill before posting: check with the friends who appear, and hide footage of anyone who did not agree.

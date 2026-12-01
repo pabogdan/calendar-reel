@@ -13,7 +13,8 @@
     "typecheck": "tsc -p .",
     "picker": "tsx src/server/cli.ts picker",
     "studio": "tsx src/server/cli.ts studio",
-    "render": "tsx src/server/cli.ts render"
+    "render": "tsx src/server/cli.ts render",
+    "demo": "tsx examples/demo/run-demo.ts"
   },
   "keywords": [],
   "author": "",
