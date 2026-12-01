@@ -1,0 +1,63 @@
+/** When a photo or video was taken, from the best source a file offers. */
+import { DateTime } from "luxon";
+import type { MediaItem, Trip } from "../shared/schema";
+
+export type TimeInput = {
+  exif?: { DateTimeOriginal?: string; OffsetTimeOriginal?: string };
+  videoCreationTime?: string;
+  fileName: string;
+  fileMtime: Date;
+};
+
+type Resolved = { takenAt: string; timeSource: MediaItem["timeSource"] };
+
+const plausible = (dt: DateTime) => dt.isValid && dt.year >= 1990 && dt.year <= 2100;
+
+/** The zone for a moment: a trip's own zone when the home-zone date falls inside that trip, else home. */
+function zoneFor(date: string, home: string, trips: Trip[]): string {
+  return trips.find((t) => t.timezone && t.from <= date && date <= t.to)?.timezone ?? home;
+}
+
+/** Wall-clock parts (no offset) placed in the right zone. */
+function wallClock(parts: { year: number; month: number; day: number; hour: number; minute: number; second: number }, home: string, trips: Trip[]) {
+  const date = DateTime.fromObject(parts, { zone: home });
+  if (!plausible(date)) return null;
+  return DateTime.fromObject(parts, { zone: zoneFor(date.toISODate()!, home, trips) });
+}
+
+/** An instant shown in the right zone. */
+function instant(dt: DateTime, home: string, trips: Trip[]) {
+  if (!plausible(dt)) return null;
+  return dt.setZone(zoneFor(dt.setZone(home).toISODate()!, home, trips));
+}
+
+const EXIF = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/;
+const NAME = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})/;
+
+function parts(m: RegExpMatchArray) {
+  const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
+  return { year, month, day, hour, minute, second };
+}
+
+export function resolveTakenAt(input: TimeInput, timezone: string, trips: Trip[]): Resolved {
+  const out = (dt: DateTime | null, timeSource: Resolved["timeSource"]) =>
+    dt ? { takenAt: dt.toISO({ includeOffset: true })!, timeSource } : null;
+
+  const exif = input.exif?.DateTimeOriginal?.match(EXIF);
+  if (exif) {
+    const offset = input.exif?.OffsetTimeOriginal;
+    const withOffset = offset ? DateTime.fromObject(parts(exif), { zone: `UTC${offset}` }) : null;
+    const found = out(withOffset ? (plausible(withOffset) ? withOffset : null) : wallClock(parts(exif), timezone, trips), "exif");
+    if (found) return found;
+  }
+  if (input.videoCreationTime) {
+    const found = out(instant(DateTime.fromISO(input.videoCreationTime, { zone: "utc" }), timezone, trips), "video-meta");
+    if (found) return found;
+  }
+  const name = input.fileName.match(NAME);
+  if (name) {
+    const found = out(wallClock(parts(name), timezone, trips), "filename");
+    if (found) return found;
+  }
+  return out(instant(DateTime.fromJSDate(input.fileMtime), timezone, trips) ?? DateTime.fromJSDate(input.fileMtime).setZone(timezone), "file-date")!;
+}
