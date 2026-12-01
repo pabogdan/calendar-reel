@@ -1,0 +1,13 @@
+[
+  { "date": "2026-01-24", "name": "The Velvet Static", "kind": "concert", "venue": "Example Hall", "city": "Sampletown" },
+  { "date": "2026-02-14", "name": "Laugh Lab Live", "kind": "comedy", "venue": "Little Theatre", "city": "Sampletown" },
+  { "date": "2026-03-21", "name": "Neon Harbour", "kind": "concert", "venue": "Dockside", "city": "Portville" },
+  { "date": "2026-04-18", "name": "Spring Circuit Day", "kind": "other", "venue": "Test Track", "city": "Speedham" },
+  { "date": "2026-05-09", "name": "Moss & Marrow", "kind": "concert", "venue": "Green Room", "city": "Sampletown" },
+  { "date": "2026-05-09", "name": "Basement Club Night", "kind": "other", "venue": "The Cellar", "city": "Sampletown" },
+  { "date": "2026-06-18", "until": "2026-06-21", "name": "Northfield Open Air", "kind": "festival", "venue": "North Field", "city": "Fieldham" },
+  { "date": "2026-07-25", "name": "Copper Tides", "kind": "concert", "venue": "Riverside Stage", "city": "Portville" },
+  { "date": "2026-09-05", "name": "Open-Air Cinema", "kind": "other", "venue": "City Park", "city": "Sampletown" },
+  { "date": "2026-10-17", "name": "Glass Lanterns", "kind": "concert", "venue": "Example Hall", "city": "Sampletown" },
+  { "date": "2026-11-28", "name": "Winter Stand-up Gala", "kind": "comedy", "venue": "Grand Theatre", "city": "Capital City" }
+]

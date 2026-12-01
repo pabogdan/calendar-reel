@@ -8,7 +8,8 @@
   },
   "scripts": {
     "test": "vitest run",
-    "schema": "tsx src/tools/gen-schema.ts"
+    "schema": "tsx src/tools/gen-schema.ts",
+    "ingest": "tsx src/ingest/cli.ts"
   },
   "keywords": [],
   "author": "",
