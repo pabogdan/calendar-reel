@@ -1,10 +1,11 @@
 /** The picker: the year grid on the left, the selected day's events and footage on the right. */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { State } from "../server/state";
 import type { Picks } from "../shared/schema";
 import { Grid } from "../ui/Grid";
 import { createApi, type RenderStatus } from "./api";
 import { EventPanel } from "./EventPanel";
+import { createSaver } from "./saver";
 import { UnmatchedTray } from "./UnmatchedTray";
 
 const api = createApi();
@@ -26,14 +27,13 @@ export function App() {
     return () => clearInterval(t);
   }, [render.state]);
 
-  const save = async (picks: Picks) => {
-    try {
-      setState(await api.savePicks(picks));
-      setError(undefined);
-    } catch (e) {
-      setError(`Not saved: ${(e as Error).message}`);
-    }
-  };
+  const saver = useRef(
+    createSaver(api, { events: {}, hidden: [], added: [] }, (s: State) => (setState(s), setError(undefined)), (m) => setError(`Not saved: ${m}`)),
+  );
+  useEffect(() => {
+    if (state) saver.current.reset(state.picks);
+  }, [state === undefined]);
+  const save = (change: (p: Picks) => Picks) => void saver.current.edit(change);
 
   const byEvent = useMemo(() => new Map(state?.resolved.events.map((r) => [r.event.id, r]) ?? []), [state]);
   if (!state) return <p style={{ padding: 16 }}>{error ?? "Loading..."}</p>;
