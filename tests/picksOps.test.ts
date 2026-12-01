@@ -1,0 +1,51 @@
+import { expect, test } from "vitest";
+import { addEvent, hideMedia, moveItem, setCover, setFeature, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import type { ResolvedEvent } from "../src/shared/resolve";
+import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
+import { ev } from "./helpers";
+
+const e = ev("2026-03-13", "Alpha");
+const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false };
+const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true });
+
+test("the first edit of an unreviewed event keeps its other suggestions", () => {
+  const p = toggleItem(EMPTY_PICKS, suggested, "v1");
+  expect(p.events[e.id]).toEqual({ items: [{ media: "p1" }], cover: "p1" });
+  expect(EMPTY_PICKS.events).toEqual({});                    // inputs are not changed
+});
+
+test("toggling adds an item that is not there yet", () => {
+  const p = toggleItem(EMPTY_PICKS, suggested, "x9");
+  expect(p.events[e.id].items.map((i) => i.media)).toEqual(["p1", "v1", "x9"]);
+});
+
+test("items can be reordered", () => {
+  const p = toggleItem(EMPTY_PICKS, suggested, "x9");
+  expect(moveItem(p, e.id, 2, 0).events[e.id].items.map((i) => i.media)).toEqual(["x9", "p1", "v1"]);
+});
+
+test("a trim is clamped to the clip and lasts at least half a second", () => {
+  const p = toggleItem(EMPTY_PICKS, suggested, "x9");
+  expect(setTrim(p, e.id, "v1", 4.8, 9, 5).events[e.id].items[1]).toEqual({ media: "v1", in: 4.5, out: 5 });
+  expect(setTrim(p, e.id, "v1", -2, 3, 5).events[e.id].items[1]).toEqual({ media: "v1", in: 0, out: 3 });
+});
+
+test("cover and feature are stored on the event", () => {
+  let p = setCover(EMPTY_PICKS, suggested, "v1");
+  p = setFeature(p, reviewed(p), true);
+  expect(p.events[e.id]).toMatchObject({ cover: "v1", feature: true, items: [{ media: "p1" }, { media: "v1" }] });
+});
+
+test("hiding removes the media everywhere, including the opening", () => {
+  let p = toggleItem(EMPTY_PICKS, suggested, "x9");
+  p = setOpening(p, { media: "v1" });
+  p = hideMedia(p, "v1");
+  expect(p.hidden).toEqual(["v1"]);
+  expect(p.events[e.id].items.map((i) => i.media)).toEqual(["p1", "x9"]);
+  expect(p.opening).toBeUndefined();
+});
+
+test("an event made from unmatched footage is added once", () => {
+  const extra = ev("2026-08-12", "Night out");
+  expect(addEvent(addEvent(EMPTY_PICKS, extra), extra).added).toEqual([extra]);
+});

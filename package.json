@@ -9,7 +9,8 @@
   "scripts": {
     "test": "vitest run",
     "schema": "tsx src/tools/gen-schema.ts",
-    "ingest": "tsx src/ingest/cli.ts"
+    "ingest": "tsx src/ingest/cli.ts",
+    "typecheck": "tsc -p ."
   },
   "keywords": [],
   "author": "",
