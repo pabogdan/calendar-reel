@@ -5,13 +5,13 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { findWorkspace } from "../shared/workspace";
 import { createApp } from "./app";
+import { studioCommand, viteBuildCommand } from "./commands";
 import { ENTRY, renderReel } from "./render";
 
 const command = process.argv[2] ?? "picker";
 const port = Number(process.env.REEL_PORT ?? 5170);
 const publicUrl = `http://127.0.0.1:${port}`;
 const ws = findWorkspace(process.cwd());
-const npx = process.platform === "win32" ? "npx.cmd" : "npx";
 
 function start(): Promise<Server> {
   const server = createApp(ws, { publicUrl, render: renderReel }).listen(port, "127.0.0.1");
@@ -31,15 +31,17 @@ function open(url: string) {
 if (command === "picker") {
   if (!existsSync(join("dist", "picker", "index.html"))) {
     console.log("Building the picker...");
-    spawnSync(npx, ["vite", "build"], { stdio: "inherit", shell: process.platform === "win32" });
+    const [cmd, args] = viteBuildCommand();
+    spawnSync(cmd, args, { stdio: "inherit" });
   }
   await start();
   console.log(`Picker running at ${publicUrl} (workspace ${ws.root}). Press Ctrl+C to stop.`);
   open(publicUrl);
 } else if (command === "studio") {
   await start();
-  const props = JSON.stringify({ dataUrl: `${publicUrl}/api/reel` });
-  spawn(npx, ["remotion", "studio", ENTRY, `--props=${props}`], { stdio: "inherit", shell: process.platform === "win32" });
+  if (port !== 5170) console.log("Studio reads its data from port 5170; with another REEL_PORT, change defaultProps in src/reel/Root.tsx.");
+  const [cmd, args] = studioCommand(ENTRY);
+  spawn(cmd, args, { stdio: "inherit" });
 } else if (command === "render") {
   const server = await start();
   await fetch(`${publicUrl}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });   // full-size copy of the opening first
