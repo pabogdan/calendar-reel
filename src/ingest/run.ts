@@ -14,7 +14,7 @@ export type IngestReport = { added: number; kept: number; skipped: { path: strin
 export type IngestOptions = { concurrency?: number; log?: (line: string) => void; signal?: AbortSignal };
 
 const SUPPORTED = new Set([".jpg", ".jpeg", ".png", ".heic", ".mp4", ".mov", ".m4v"]);
-const SAVE_EVERY = 20;
+const SAVE_EVERY = 5;
 const SIZES = { large: 720, small: 240, photo: 1920, thumb: 256, posters: 3 };
 
 function* walk(dir: string): Generator<string> {
@@ -116,11 +116,11 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
       try {
         items.push(await makeItem(job.path, job.id, job.mtime, config, trips, proxies));
         report.added++;
-        log(`added ${job.path}`);
         if (++sinceSave >= SAVE_EVERY) {
           save();
           sinceSave = 0;
         }
+        log(`added ${job.path}`);
       } catch (err) {
         rmSync(join(proxies, job.id), { recursive: true, force: true });
         const reason = /\.heic$/i.test(job.path)

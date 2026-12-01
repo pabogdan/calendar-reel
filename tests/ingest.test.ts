@@ -109,6 +109,15 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
     expect(statSync(small).mtimeMs).toBe(before);
   }, 120_000);
 
+  test("progress is saved at least every 5 files, before they are reported", async () => {
+    rmSync(join(ws.root, "media.json"));
+    const seen: number[] = [];
+    let done = 0;
+    await runIngest(ws, { log: (line) => { if (line.startsWith("added") && ++done % 5 === 0) seen.push(saved().length); } });
+    expect(seen.length).toBeGreaterThan(0);
+    seen.forEach((n, i) => expect(n).toBeGreaterThanOrEqual((i + 1) * 5));
+  }, 120_000);
+
   test("a file that disappeared is dropped from media.json", async () => {
     const gone = saved().find((i) => i.type === "photo")!;
     rmSync(gone.path);

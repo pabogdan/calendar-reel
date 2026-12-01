@@ -5,7 +5,15 @@ import { runIngest } from "./run";
 const ws = findWorkspace(process.cwd());
 console.log(`Ingesting into ${ws.root}`);
 let n = 0;
+// Ctrl+C once: finish the files in progress, save, and stop. Twice: stop at once.
+const stop = new AbortController();
+process.on("SIGINT", () => {
+  if (stop.signal.aborted) process.exit(130);
+  console.log("Stopping after the files in progress (Ctrl+C again to stop at once)...");
+  stop.abort();
+});
 const report = await runIngest(ws, {
+  signal: stop.signal,
   log: (line) => {
     if (line.startsWith("skipped")) console.log(line);
     else if (++n % 10 === 0) console.log(`${n} files done`);
