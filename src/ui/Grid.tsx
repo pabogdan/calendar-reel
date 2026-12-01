@@ -1,0 +1,95 @@
+/** The year grid as plain DOM, shared by the picker and the reel. Seven columns, one row per week. */
+import type { ReactNode } from "react";
+import type { GridCell } from "../shared/cells";
+import { outlineSegments } from "../shared/outline";
+
+export const GRID_COLOURS = {
+  empty: "#2c2c2a",
+  ring: "#d9d7d0",
+  trip: { work: "#4f86c6", fun: "#c07a35", other: "#7a786f" },
+} as const;
+
+export type GridProps = {
+  cells: GridCell[];
+  cellPx: number;
+  gapPx: number;
+  renderSquare: (cell: GridCell, sizePx: number) => ReactNode;
+  outlines?: boolean;
+  onSelect?: (cell: GridCell) => void;
+  selected?: string;
+};
+
+export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected }: GridProps) {
+  const pitch = cellPx + gapPx;
+  const rows = Math.max(...cells.map((c) => c.row)) + 1;
+  const radius = Math.max(1, cellPx * 0.18);
+  const line = Math.max(1, gapPx * 0.6);
+  return (
+    <div style={{ position: "relative", width: 7 * pitch - gapPx, height: rows * pitch - gapPx }}>
+      {cells.map((c) => {
+        const content = renderSquare(c, cellPx);
+        const tint = c.trip ? GRID_COLOURS.trip[c.trip.kind] : undefined;
+        return (
+          <div
+            key={c.date}
+            data-date={c.date}
+            onClick={onSelect ? () => onSelect(c) : undefined}
+            style={{
+              position: "absolute",
+              left: c.col * pitch,
+              top: c.row * pitch,
+              width: cellPx,
+              height: cellPx,
+              borderRadius: radius,
+              overflow: "hidden",
+              cursor: onSelect ? "pointer" : undefined,
+              background: c.color ?? (tint ? `color-mix(in srgb, ${tint} 40%, transparent)` : GRID_COLOURS.empty),
+              outline: selected === c.date ? `${line * 1.5}px solid #fff` : undefined,
+            }}
+          >
+            {content}
+          </div>
+        );
+      })}
+      {outlines && (
+        <svg
+          style={{ position: "absolute", left: -gapPx / 2, top: -gapPx / 2, overflow: "visible", pointerEvents: "none" }}
+          width={7 * pitch}
+          height={rows * pitch}
+        >
+          {outlineSegments(cells).map((o, i) => (
+            <path
+              key={i}
+              d={o.d}
+              transform={`scale(${pitch})`}
+              fill="none"
+              stroke={GRID_COLOURS.trip[o.kind]}
+              strokeWidth={line}
+              strokeLinecap="square"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+        </svg>
+      )}
+      {cells
+        .filter((c) => c.today)
+        .map((c) => (
+          <div
+            key="today"
+            className="today"
+            style={{
+              position: "absolute",
+              left: c.col * pitch - gapPx / 2,
+              top: c.row * pitch - gapPx / 2,
+              width: cellPx + gapPx,
+              height: cellPx + gapPx,
+              borderRadius: radius + gapPx / 2,
+              boxSizing: "border-box",
+              border: `${line}px solid ${GRID_COLOURS.ring}`,
+              pointerEvents: "none",
+            }}
+          />
+        ))}
+    </div>
+  );
+}
