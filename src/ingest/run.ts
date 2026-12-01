@@ -15,7 +15,7 @@ export type IngestOptions = { concurrency?: number; log?: (line: string) => void
 
 const SUPPORTED = new Set([".jpg", ".jpeg", ".png", ".heic", ".mp4", ".mov", ".m4v"]);
 const SAVE_EVERY = 20;
-const SIZES = { large: 720, small: 240, photo: 1080, thumb: 256, posters: 3 };
+const SIZES = { large: 720, small: 240, photo: 1920, thumb: 256, posters: 3 };
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

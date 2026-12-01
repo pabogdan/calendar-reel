@@ -37,19 +37,22 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
   return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings };
 }
 
-export type ReelMedia = { type: MediaItem["type"]; duration?: number; small?: string; large?: string; thumb: string };
+export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; thumb: string };
 export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & { storyboard: Storyboard; media: Record<string, ReelMedia> };
 
-export function reelData(state: State, publicUrl: string): ReelData {
+/** `hq`: ids that have a full-size copy (the opening clip). */
+export function reelData(state: State, publicUrl: string, hq: Set<string> = new Set()): ReelData {
   const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
   const media = Object.fromEntries(
     state.media.map((m) => [
       m.id,
       {
         type: m.type,
+        day: nightDate(m.takenAt, state.config.nightEndsAt),
         duration: m.duration,
         small: m.files.small ? url(m.id, "small") : undefined,
         large: m.files.large ? url(m.id, "large") : undefined,
+        hq: hq.has(m.id) ? url(m.id, "hq") : undefined,
         thumb: url(m.id, "thumb"),
       },
     ]),

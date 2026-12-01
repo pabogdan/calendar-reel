@@ -1,6 +1,6 @@
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { z } from "zod";
 import { findWorkspace, readJson, writeJsonAtomic } from "../src/shared/workspace";
@@ -18,14 +18,22 @@ test("findWorkspace explains a missing reel.local.json", () => {
 test("findWorkspace reads reel.local.json", () => {
   const repo = tmp();
   writeFileSync(join(repo, "reel.local.json"), JSON.stringify({ workspace: "/some/where" }));
-  expect(findWorkspace(repo).root).toBe("/some/where");
+  expect(findWorkspace(repo).root).toBe(resolve(repo, "/some/where"));
+});
+
+test("a relative workspace path is made absolute, from the repo for the file and from the current folder for the variable", () => {
+  const repo = tmp();
+  writeFileSync(join(repo, "reel.local.json"), JSON.stringify({ workspace: "my-ws" }));
+  expect(findWorkspace(repo).root).toBe(join(repo, "my-ws"));
+  process.env.REEL_WORKSPACE = "rel-ws";
+  expect(findWorkspace(repo).root).toBe(join(process.cwd(), "rel-ws"));
 });
 
 test("REEL_WORKSPACE wins over reel.local.json", () => {
   const repo = tmp();
   writeFileSync(join(repo, "reel.local.json"), JSON.stringify({ workspace: "/from/file" }));
   process.env.REEL_WORKSPACE = "/from/env";
-  expect(findWorkspace(repo).root).toBe("/from/env");
+  expect(findWorkspace(repo).root).toBe(resolve("/from/env"));
 });
 
 test("readJson returns the fallback for a missing file and validates an existing one", () => {

@@ -14,6 +14,7 @@ export type Storyboard = { fps: number; totalFrames: number; rows: number; shots
 
 export const TILT = 65;
 export const FLY_ROWS = 9;          // rows in view at the focus while flying: all seven columns fit the width
+export const OPEN_ROWS = 0.55;        // the opening square is a little taller than the screen, so it fills it
 const SECONDS = { opening: 2, pullback: 2.5, fade: 0.5, strip: 4, hold: 0.8, minFlyover: 15 };
 
 export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: Config): Storyboard {
@@ -37,7 +38,7 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
 
   const flyStart: Camera = { row: 0.5, col: 3.5, rowsVisible: FLY_ROWS, tilt: TILT };
   const flyEnd: Camera = { ...flyStart, row: rows - 0.5 };
-  const openCam: Camera = { row: (openingCell?.row ?? 0) + 0.5, col: (openingCell?.col ?? 3) + 0.5, rowsVisible: 0.15, tilt: 0 };
+  const openCam: Camera = { row: (openingCell?.row ?? 0) + 0.5, col: (openingCell?.col ?? 3) + 0.5, rowsVisible: OPEN_ROWS, tilt: 0 };
   const stripCam: Camera = { row: rows / 2, col: 3.5, rowsVisible: rows + 1, tilt: 0 };
   const still = (c: Camera, n: number) => [{ frame: 0, camera: c }, { frame: n, camera: c }];
 

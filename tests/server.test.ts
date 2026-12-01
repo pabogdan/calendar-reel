@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,9 +73,37 @@ test("unknown ids, unknown variants and path tricks are 404", async () => {
 test("reel data uses absolute URLs by id and carries a storyboard", async () => {
   const r = await (await fetch(`${base}/api/reel`)).json();
   expect(r.media[inYear.id].small).toBe(`http://127.0.0.1:0/media/${inYear.id}/small`);
+  expect(r.media[inYear.id].day).toBe("2026-03-13");
   expect(JSON.stringify(r)).not.toContain(inYear.path);
   expect(r.storyboard.totalFrames).toBe(1050);
   expect(r.closing).toBe("2026 · 1 event");
+});
+
+test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening clip gets a full-size copy, made once when the reel data is asked for", async () => {
+  const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-"));
+  const clip = join(hqRoot, "clip.mp4");
+  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1", "-pix_fmt", "yuv420p", clip]);
+  const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 1, files: { small: "v/small.mp4", large: "v/large.mp4", thumb: "v/thumb.jpg", posters: [] } });
+  writeFileSync(join(hqRoot, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(hqRoot, "events.json"), JSON.stringify([{ date: "2026-03-13", name: "Alpha", kind: "concert" }]));
+  writeFileSync(join(hqRoot, "media.json"), JSON.stringify([video]));
+  const srv = createApp({ root: hqRoot }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+  try {
+    const r = await (await fetch(`${url}/api/reel`)).json();
+    expect(r.media[video.id].hq).toBe(`http://x/media/${video.id}/hq`);
+    expect(existsSync(join(hqRoot, "proxies", video.id, "hq.mp4"))).toBe(true);
+    expect((await fetch(`${url}/media/${video.id}/hq`)).status).toBe(200);
+  } finally {
+    srv.close();
+  }
+}, 60_000);
+
+test("reel data still loads when the opening's full-size copy cannot be made", async () => {
+  const r = await (await fetch(`${base}/api/reel`)).json();
+  expect(r.media[inYear.id].hq).toBeUndefined();
+  expect(r.media[inYear.id].large).toBeDefined();
 });
 
 test("only one render runs at a time", async () => {

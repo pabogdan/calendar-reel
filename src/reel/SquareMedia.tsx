@@ -1,0 +1,53 @@
+/** What plays inside one square: its items in turn, photos for a second, clips for up to three seconds. */
+import { Img, Loop, OffthreadVideo, Sequence, useVideoConfig } from "remotion";
+import type { ItemRef } from "../shared/schema";
+import type { ReelMedia } from "../server/state";
+
+const COVER = { width: "100%", height: "100%", objectFit: "cover" } as const;
+const PHOTO_SECONDS = 1;
+const MAX_CLIP_SECONDS = 3;
+
+type Segment = { ref: ItemRef; m: ReelMedia; frames: number };
+
+export function playlist(items: ItemRef[], media: Record<string, ReelMedia>, fps: number): Segment[] {
+  return items.flatMap((ref) => {
+    const m = media[ref.media];
+    if (!m) return [];
+    const seconds = m.type === "photo" ? PHOTO_SECONDS
+      : Math.min(MAX_CLIP_SECONDS, (ref.out ?? m.duration ?? MAX_CLIP_SECONDS) - (ref.in ?? 0));
+    return [{ ref, m, frames: Math.max(Math.round(fps / 2), Math.round(seconds * fps)) }];
+  });
+}
+
+/** A stable offset per square, so neighbouring squares do not all change at the same moment. */
+const seedOf = (text: string) => [...text].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
+
+export function SquareMedia({ items, media, frame, seed }: { items: ItemRef[]; media: Record<string, ReelMedia>; frame: number; seed: string }) {
+  const { fps } = useVideoConfig();
+  const list = playlist(items, media, fps);
+  if (!list.length) return null;
+  const total = list.reduce((n, s) => n + s.frames, 0);
+  let pos = (frame + (seedOf(seed) % total)) % total;
+  const seg = list.find((s) => (pos < s.frames ? true : ((pos -= s.frames), false)))!;
+  if (seg.m.type === "photo" || !seg.m.small) return <Img src={seg.m.thumb} style={COVER} />;
+  return (
+    <Sequence from={frame - pos} durationInFrames={seg.frames} layout="none">
+      <OffthreadVideo src={seg.m.small} trimBefore={Math.round((seg.ref.in ?? 0) * fps)} muted style={COVER} />
+    </Sequence>
+  );
+}
+
+/** The opening moment at full quality, looped if it is shorter than the opening and pull-back together. */
+export function OpeningMedia({ item, media }: { item: ItemRef; media: Record<string, ReelMedia> }) {
+  const { fps } = useVideoConfig();
+  const m = media[item.media];
+  if (!m) return null;
+  if (m.type === "photo") return <Img src={m.large ?? m.thumb} style={COVER} />;
+  const start = item.in ?? 0;
+  const length = Math.max(fps, Math.round(((item.out ?? m.duration ?? 4) - start) * fps));
+  return (
+    <Loop durationInFrames={length} layout="none">
+      <OffthreadVideo src={m.hq ?? m.large ?? m.small!} trimBefore={Math.round(start * fps)} muted style={COVER} />
+    </Loop>
+  );
+}

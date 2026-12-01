@@ -17,15 +17,21 @@ export type GridProps = {
   outlines?: boolean;
   onSelect?: (cell: GridCell) => void;
   selected?: string;
+  /** Weeks run upwards (January at the bottom), used while the camera is tilted. */
+  flipped?: boolean;
+  monthLabels?: boolean;
 };
 
-export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected }: GridProps) {
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected, flipped = false, monthLabels = false }: GridProps) {
   const pitch = cellPx + gapPx;
   const rows = Math.max(...cells.map((c) => c.row)) + 1;
+  const y = (row: number) => (flipped ? rows - 1 - row : row) * pitch;
   const radius = Math.max(1, cellPx * 0.18);
   const line = Math.max(1, gapPx * 0.6);
   return (
-    <div style={{ position: "relative", width: 7 * pitch - gapPx, height: rows * pitch - gapPx }}>
+    <div style={{ position: "relative", width: 7 * pitch - gapPx, height: rows * pitch - gapPx, fontFamily: '"Segoe UI", "Helvetica Neue", Arial, sans-serif' }}>
       {cells.map((c) => {
         const content = renderSquare(c, cellPx);
         const tint = c.trip ? GRID_COLOURS.trip[c.trip.kind] : undefined;
@@ -37,7 +43,7 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
             style={{
               position: "absolute",
               left: c.col * pitch,
-              top: c.row * pitch,
+              top: y(c.row),
               width: cellPx,
               height: cellPx,
               borderRadius: radius,
@@ -61,7 +67,7 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
             <path
               key={i}
               d={o.d}
-              transform={`scale(${pitch})`}
+              transform={flipped ? `translate(0 ${rows * pitch}) scale(${pitch} ${-pitch})` : `scale(${pitch})`}
               fill="none"
               stroke={GRID_COLOURS.trip[o.kind]}
               strokeWidth={line}
@@ -71,6 +77,28 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
           ))}
         </svg>
       )}
+      {monthLabels &&
+        cells
+          .filter((c) => c.date.endsWith("-01"))
+          .map((c) => (
+            <div
+              key={c.date}
+              className="month"
+              style={{
+                position: "absolute",
+                right: 7 * pitch + gapPx,
+                top: y(c.row),
+                height: cellPx,
+                lineHeight: `${cellPx}px`,
+                fontSize: cellPx * 0.5,
+                fontWeight: 600,
+                color: "#898781",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {MONTHS[Number(c.date.slice(5, 7)) - 1]}
+            </div>
+          ))}
       {cells
         .filter((c) => c.today)
         .map((c) => (
@@ -80,7 +108,7 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
             style={{
               position: "absolute",
               left: c.col * pitch - gapPx / 2,
-              top: c.row * pitch - gapPx / 2,
+              top: y(c.row) - gapPx / 2,
               width: cellPx + gapPx,
               height: cellPx + gapPx,
               borderRadius: radius + gapPx / 2,

@@ -3,7 +3,9 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Picks } from "../shared/schema";
+import { run } from "../ingest/exec";
+import { videoProxyArgs } from "../ingest/ffmpegArgs";
+import { Picks, type MediaItem } from "../shared/schema";
 import { writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { loadState, reelData } from "./state";
 
@@ -12,9 +14,11 @@ export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn 
 type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const HQ_SIDE = 1920;
 const today = () => new Date().toLocaleDateString("sv-SE");   // YYYY-MM-DD in local time
 
-export function createApp(ws: Workspace, opts: AppOptions): express.Express {
+export function createApp(workspace: Workspace, opts: AppOptions): express.Express {
+  const ws = { root: resolve(workspace.root) };   // sendFile needs an absolute path
   const app = express();
   const day = () => opts.today ?? today();
   let job: Job = { state: "idle", progress: 0 };
@@ -46,6 +50,7 @@ export function createApp(ws: Workspace, opts: AppOptions): express.Express {
     const poster = /^poster-(\d+)$/.exec(v);
     const file = !item ? undefined
       : v === "large" || v === "small" || v === "thumb" ? item.files[v]
+      : v === "hq" ? (existsSync(hqFile(item.id)) ? `${item.id}/hq.mp4` : undefined)
       : poster ? item.files.posters[Number(poster[1]) - 1] : undefined;
     if (!file) {
       res.sendStatus(404);
@@ -56,8 +61,27 @@ export function createApp(ws: Workspace, opts: AppOptions): express.Express {
     });
   });
 
-  app.get("/api/reel", (_req, res) => {
-    res.json(reelData(loadState(ws, day()), opts.publicUrl));
+  // The opening fills the screen, so it gets a full-size copy, made the first time the reel asks for it.
+  const making = new Map<string, Promise<boolean>>();
+  const hqFile = (id: string) => join(ws.root, "proxies", id, "hq.mp4");
+  const ensureHq = (item: MediaItem) => {
+    if (existsSync(hqFile(item.id))) return Promise.resolve(true);
+    if (!making.has(item.id)) {
+      making.set(item.id, run("ffmpeg", videoProxyArgs(item.path, hqFile(item.id), HQ_SIDE)).then(() => true, () => false)
+        .finally(() => making.delete(item.id)));
+    }
+    return making.get(item.id)!;
+  };
+
+  app.get("/api/reel", async (_req, res) => {
+    const state = loadState(ws, day());
+    const opening = state.resolved.opening && state.media.find((m) => m.id === state.resolved.opening!.media);
+    const hq = new Set<string>();
+    if (opening?.type === "video") {
+      mkdirSync(dirname(hqFile(opening.id)), { recursive: true });
+      if (await ensureHq(opening)) hq.add(opening.id);
+    }
+    res.json(reelData(state, opts.publicUrl, hq));
   });
 
   app.post("/api/render", (_req, res) => {

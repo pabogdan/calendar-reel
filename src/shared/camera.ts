@@ -49,8 +49,9 @@ export function cameraAt(sb: Storyboard, frame: number): Camera & { shot: Shot["
 export function cameraTransform(cam: Camera, view: View, rows: number, flipped: boolean): string {
   const usable = view.height - SAFE.top - SAFE.bottom;
   const scale = usable / (cam.rowsVisible * PITCH);
-  const x = cam.col * PITCH;
-  const y = (flipped ? rows - cam.row : cam.row) * PITCH;
+  // A square sits at the start of its pitch, so its centre is half a gap before the pitch's centre.
+  const x = cam.col * PITCH - BASE.gapPx / 2;
+  const y = (flipped ? rows - cam.row : cam.row) * PITCH - BASE.gapPx / 2;
   const flatCentre = SAFE.top + usable / 2;
   const cy = mix(flatCentre, view.height * 0.62, Math.min(1, cam.tilt / 65));
   return `translate(${view.width / 2}px, ${cy}px) perspective(${PERSPECTIVE}px) rotateX(${cam.tilt}deg) scale(${scale}) translate(${-x}px, ${-y}px)`;

@@ -42,6 +42,13 @@ test("the transform tilts by the camera's angle and puts the vanishing point at 
   expect(cameraTransform(cam(10, 0), { width: 1080, height: 1920 }, 53, false)).toContain("rotateX(0deg)");
 });
 
+test("a camera on a cell's centre points at the middle of the square, not of its pitch", () => {
+  // row 10: the square spans 1120..1220, centre 1170; col 3: 336..436, centre 386
+  expect(cameraTransform(cam(10.5, 0), { width: 1080, height: 1920 }, 53, false)).toContain("translate(-386px, -1170px)");
+  // flipped, row 10 of 53 sits at (53 - 1 - 10) * 112 = 4704, centre 4754
+  expect(cameraTransform(cam(10.5, 65), { width: 1080, height: 1920 }, 53, true)).toContain("translate(-386px, -4754px)");
+});
+
 test("visible rows include the camera row and at most 2 rows behind it when tilted", () => {
   const [from, to] = visibleRows(cam(20, 65), 53);
   expect(from).toBeGreaterThanOrEqual(18);

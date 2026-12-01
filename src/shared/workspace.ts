@@ -1,6 +1,6 @@
 /** The private workspace folder: where it is, and reading and writing its JSON files. */
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import type { z } from "zod";
 
 export type Workspace = { root: string };
@@ -9,14 +9,14 @@ const LOCAL = "reel.local.json";
 
 /** The workspace named by REEL_WORKSPACE, else by reel.local.json in the repo. */
 export function findWorkspace(repoRoot: string): Workspace {
-  if (process.env.REEL_WORKSPACE) return { root: process.env.REEL_WORKSPACE };
+  if (process.env.REEL_WORKSPACE) return { root: resolve(process.env.REEL_WORKSPACE) };
   const file = join(repoRoot, LOCAL);
   if (!existsSync(file)) {
     throw new Error(`No workspace set. Create ${LOCAL} in ${repoRoot} with {"workspace": "<folder>"}, or set REEL_WORKSPACE.`);
   }
   const { workspace } = JSON.parse(readFileSync(file, "utf8")) as { workspace?: string };
   if (!workspace) throw new Error(`${LOCAL} has no "workspace" entry.`);
-  return { root: workspace };
+  return { root: resolve(repoRoot, workspace) };
 }
 
 export function readJson<S extends z.ZodTypeAny>(ws: Workspace, name: string, schema: S, fallback?: z.infer<S>): z.infer<S> {
