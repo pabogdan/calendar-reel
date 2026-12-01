@@ -312,10 +312,10 @@ test("visibleRows includes the camera row and nothing more than 2 rows behind it
 - [ ] **Step 4: Write the README:** what it makes, quick start (`npm run demo`, then the setup skill), data files with links to `schema/`, Remotion licence note, privacy.
 - [ ] **Step 5: Run** `npm test` and `npm run demo` — PASS. **Step 6: Commit** `docs: skills, README and demo`
 
-### Task 13: The author's own data (in the author's private project, not this repo)
+### Task 13: A first real workspace (outside this repo)
 
-Done in the author's existing money project, following its own privacy rules (invented fixtures, privacy scan before commit).
+Done outside this repo, in whatever tool holds the person's events; nothing from it is committed here.
 
-- [ ] **Step 1: Failing tests** in that project for an exporter `reel-export --year 2026 --out <dir>`: writes `events.json` with only date, until, name, kind, venue and city; leaves out events not attended and events not bought yet; writes `trips.json` from the days-abroad list (country as label, purpose as kind, `other` when unset); no amount appears anywhere in the output.
-- [ ] **Step 2: Implement, run tests, privacy scan, commit there.**
-- [ ] **Step 3: Set up the author's workspace** on the large local disk: `reel.config.json` with the media folders, home time zone, `year: 2026`; trip time zones for trips in other zones; run the exporter into it; `npm run ingest`; open the picker. Nothing from this step is committed to the public repo.
+- [ ] **Step 1:** Export one year of events and trips into a new workspace as `events.json` and `trips.json` (only the fields the schemas name; no amounts).
+- [ ] **Step 2:** Write `reel.config.json` with the media folders, home time zone and year; give trips in other zones a `timezone`.
+- [ ] **Step 3:** `npm run ingest`, then open the picker.

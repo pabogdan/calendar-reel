@@ -159,9 +159,9 @@ With a tempo set, shot boundaries snap to the nearest beat. The fly-over's speed
 
 Unit tests (vitest) for time reading and matching, the grid layout maths, and the storyboard. A smoke test renders a few frames of the demo composition. No personal data in fixtures.
 
-## The author's own setup (not part of the public repo)
+## Feeding events from another tool
 
-The author's events come from a private events file in another project. A small exporter there writes `events.json` and `trips.json` without any amounts. The workspace sits on a large local disk next to the photos, not on synced cloud storage, because proxies take several gigabytes.
+People who already keep their events elsewhere can write a small exporter in that tool that produces `events.json` and `trips.json`. Such exporters live outside this repo. The workspace is best kept on a large local disk next to the photos rather than on synced cloud storage, because proxies take several gigabytes.
 
 ## Decisions made after the builder check (author's calls, open to correction)
 
@@ -173,7 +173,7 @@ The author's events come from a private events file in another project. A small 
 - **Before anything is picked:** unpicked events use the suggested matches: cover is the first photo (or a video's first poster), and the events with the most footage are featured (at most eight). The opening defaults to the longest video in a featured event. The picker marks such events "suggested, not reviewed", and the privacy skill says to review before posting. The demo ships its own `picks.json`.
 - **Formats:** JPEG, PNG, MP4 and MOV (including HEVC). HEIC is read when the installed ffmpeg can decode it; otherwise each such file is listed as skipped, with a hint. RAW files are skipped.
 - **Distribution:** one app that people clone and edit, steered by the skills. No npm packages in the first version.
-- **The author's exporter** is in scope as a separate, final task in the author's own project. The public plan ends at `reel-import-events`.
+- **Exporters from other tools** are out of scope for this repo; the public plan ends at `reel-import-events`.
 - **Footage abroad:** `trips.json` entries take an optional `timezone`; matching uses it for video times on those days, and the home `timezone` otherwise.
 
 ## Left to the builder
