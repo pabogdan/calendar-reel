@@ -1,4 +1,5 @@
 /** What the reel will actually show: the person's picks where they made them, suggestions everywhere else. */
+import { nightDate } from "./dates";
 import type { MatchResult } from "./match";
 import type { Config, Event, ItemRef, MediaItem, Picks } from "./schema";
 
@@ -46,11 +47,15 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
 
   let opening: Resolved["opening"];
   if (picks.opening) {
-    const owner = resolved.find((r) => r.items.some((i) => i.media === picks.opening!.media));
-    if (usable(picks.opening.media)) {
-      const date = byId.get(picks.opening.media)!.takenAt.slice(0, 10);
-      opening = { ...picks.opening, eventId: owner?.event.id ?? resolved.find((r) => r.event.date === date)?.event.id ?? "" };
-    } else warnings.push(`The opening clip ${picks.opening.media} is ${hidden.has(picks.opening.media) ? "hidden" : "missing"}`);
+    const id = picks.opening.media;
+    if (usable(id)) {
+      // The event whose square shows the clip, else the event whose nights it was filmed on.
+      const night = nightDate(byId.get(id)!.takenAt, config.nightEndsAt);
+      const owner = resolved.find((r) => r.items.some((i) => i.media === id))
+        ?? resolved.find((r) => r.event.date <= night && night <= (r.event.until ?? r.event.date));
+      if (owner) opening = { ...picks.opening, eventId: owner.event.id };
+      else warnings.push(`The opening clip ${id} was filmed on a day without an event; the default opening is used`);
+    } else warnings.push(`The opening clip ${id} is ${hidden.has(id) ? "hidden" : "missing"}`);
   }
   if (!opening) {
     const longest = resolved

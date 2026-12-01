@@ -67,6 +67,19 @@ test("the default opening is the longest video among featured events", () => {
   expect(r.opening).toEqual({ media: longer.id, eventId: a.id });
 });
 
+test("an opening clip removed from its event's squares still belongs to that event's night", () => {
+  const afterMidnight = media("2026-03-14T00:30:00+01:00", { type: "video", duration: 5 });
+  const r = setup([a], [photoA, afterMidnight], { opening: { media: afterMidnight.id }, events: { [a.id]: { items: [{ media: photoA.id }] } } });
+  expect(r.opening).toEqual({ media: afterMidnight.id, eventId: a.id });
+});
+
+test("an opening clip from a day without an event is replaced by the default, with a warning", () => {
+  const stray = media("2026-08-01T20:00:00+02:00", { type: "video", duration: 9 });
+  const r = setup([a], [photoA, videoA, stray], { opening: { media: stray.id } });
+  expect(r.opening).toEqual({ media: videoA.id, eventId: a.id });
+  expect(r.warnings.some((w) => w.includes(stray.id))).toBe(true);
+});
+
 test("events after `until` and in other years are left out; added events join in date order", () => {
   const late = ev("2026-12-20", "Late");
   const old = ev("2025-12-20", "Old");
