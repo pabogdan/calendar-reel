@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
 import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
+import { probe } from "../ingest/probe";
 import { BedItem, Config, EMPTY_PICKS, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { scanBed } from "./bedScan";
@@ -157,7 +158,9 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     if (!making.has(file)) {
       const tmp = file.replace(/\.mp4$/, ".tmp.mp4");
       mkdirSync(dirname(file), { recursive: true });
-      making.set(file, run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy, copy.item.hdr))
+      // Media read before HDR was noted has no `hdr`: ask the original, so the full-screen opening is never washed out.
+      const hdr = copy.item.hdr !== undefined ? Promise.resolve(copy.item.hdr) : probe(copy.item.path).then((p) => p.hdr, () => false);
+      making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy, isHdr)))
         .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
         .finally(() => making.delete(file)));
     }

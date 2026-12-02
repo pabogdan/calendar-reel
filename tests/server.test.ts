@@ -188,3 +188,27 @@ test("only one render runs at a time", async () => {
   await new Promise((r) => setTimeout(r, 20));
   expect(await (await fetch(`${base}/api/render`)).json()).toMatchObject({ state: "done", output: "done.mp4" });
 });
+
+test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening's full-size copy of an HDR clip is tone-mapped, even for media read before HDR was noted", async () => {
+  const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-hdr-"));
+  const clip = join(hqRoot, "clip.mp4");
+  const made = spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4", "-c:v", "libx265",
+    "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=none", clip]);
+  if (made.status !== 0) return;
+  const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 4, files: { small: "v/small.mp4", thumb: "v/thumb.jpg", posters: [] } });
+  writeFileSync(join(hqRoot, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(hqRoot, "events.json"), JSON.stringify([{ date: "2026-03-13", name: "Alpha", kind: "concert" }]));
+  writeFileSync(join(hqRoot, "media.json"), JSON.stringify([video]));
+  writeFileSync(join(hqRoot, "picks.json"), JSON.stringify({ opening: { media: video.id, in: 1, out: 2 }, events: {}, hidden: [], added: [] }));
+  const srv = createApp({ root: hqRoot }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  try {
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    expect((await (await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).hq).toBe(true);
+    const out = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer", "-of", "csv=p=0",
+      join(hqRoot, "proxies", video.id, "hq-0.5-2.5.mp4")], { encoding: "utf8" });
+    expect(out.stdout.trim()).toBe("bt709");
+  } finally {
+    srv.close();
+  }
+}, 60_000);
