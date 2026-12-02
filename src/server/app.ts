@@ -157,7 +157,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     if (!making.has(file)) {
       const tmp = file.replace(/\.mp4$/, ".tmp.mp4");
       mkdirSync(dirname(file), { recursive: true });
-      making.set(file, run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy))
+      making.set(file, run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy, copy.item.hdr))
         .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
         .finally(() => making.delete(file)));
     }

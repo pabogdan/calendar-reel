@@ -7,10 +7,19 @@ function upright(rotation: number): string[] {
   return rotation === 90 ? ["transpose=1"] : rotation === 270 ? ["transpose=2"] : rotation === 180 ? ["hflip,vflip"] : [];
 }
 
-/** H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only that part. */
-export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }): string[] {
+/**
+ * HDR video (most phone clips: 10-bit, BT.2020, PQ or HLG) mapped to normal colour. Copied as it is, it looks washed out
+ * and grey; this keeps its colour and brings highlights into range.
+ */
+const TONEMAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+
+/**
+ * H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only
+ * that part; `hdr` tone-maps an HDR clip to normal colour first.
+ */
+export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }, hdr = false): string[] {
   const part = window ? ["-ss", String(window.start), "-to", String(window.end)] : [];
-  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", longSide(side),
+  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", hdr ? `${TONEMAP},${longSide(side)}` : longSide(side),
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output];
 }
 

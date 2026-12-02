@@ -11,6 +11,8 @@ export type Probe = {
   duration?: number;
   exif?: TimeInput["exif"];
   videoCreationTime?: string;
+  /** HDR video (PQ or HLG), which needs tone mapping to look right as an ordinary copy. */
+  hdr: boolean;
 };
 
 const VIDEO = /\.(mp4|mov|m4v)$/i;
@@ -18,7 +20,11 @@ const ORIENTATION: Record<number, Probe["rotation"]> = { 3: 180, 6: 90, 8: 270 }
 
 const norm = (deg: number) => ((((Math.round(deg / 90) * 90) % 360) + 360) % 360) as Probe["rotation"];
 
-type FfStream = { codec_type?: string; width?: number; height?: number; tags?: Record<string, string>; side_data_list?: { rotation?: number }[] };
+type FfStream = {
+  codec_type?: string; width?: number; height?: number; color_transfer?: string;
+  tags?: Record<string, string>; side_data_list?: { rotation?: number }[];
+};
+const HDR_TRANSFER = new Set(["smpte2084", "arib-std-b67"]);
 
 export async function probe(path: string): Promise<Probe> {
   const info = JSON.parse(await run("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", path])) as {
@@ -49,5 +55,6 @@ export async function probe(path: string): Promise<Probe> {
     duration: video ? Number(info.format.duration) || undefined : undefined,
     exif,
     videoCreationTime: video ? info.format.tags?.creation_time ?? stream.tags?.creation_time : undefined,
+    hdr: video && HDR_TRANSFER.has(stream.color_transfer ?? ""),
   };
 }

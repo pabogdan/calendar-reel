@@ -38,3 +38,11 @@ test("posters are spread over the clip", () => {
   expect(args.join(" ")).toContain("fps=0.25");
   expect(args).toContain("3");
 });
+
+test("an HDR clip is tone-mapped to normal colour; other clips are left as they are", () => {
+  const vf = (args: string[]) => args[args.indexOf("-vf") + 1];
+  const hdr = vf(videoProxyArgs("in.mp4", "out.mp4", 240, undefined, true));
+  expect(hdr).toMatch(/^zscale=t=linear.*tonemap=tonemap=hable.*zscale=t=bt709:m=bt709:r=tv,format=yuv420p,/);
+  expect(hdr.endsWith("scale='if(gte(iw,ih),240,-2)':'if(gte(iw,ih),-2,240)'")).toBe(true);
+  expect(vf(videoProxyArgs("in.mp4", "out.mp4", 240))).not.toContain("tonemap");
+});

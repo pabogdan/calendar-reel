@@ -43,8 +43,8 @@ export async function importFile(path: string, id: string, mtime: Date, config: 
   };
   if (p.type === "video") {
     const duration = p.duration ?? 1;
-    await make("large.mp4", videoProxyArgs(path, join(dir, "large.mp4"), SIZES.large));
-    await make("small.mp4", videoProxyArgs(path, join(dir, "small.mp4"), SIZES.small));
+    await make("large.mp4", videoProxyArgs(path, join(dir, "large.mp4"), SIZES.large, undefined, p.hdr));
+    await make("small.mp4", videoProxyArgs(path, join(dir, "small.mp4"), SIZES.small, undefined, p.hdr));
     await make("thumb.jpg", thumbArgs(join(dir, "small.mp4"), join(dir, "thumb.jpg"), SIZES.thumb, 0, Math.min(1, duration / 2)));
     await make("poster-1.jpg", posterArgs(join(dir, "small.mp4"), join(dir, "poster-%d.jpg"), SIZES.posters, duration));
     Object.assign(files, { large: rel("large.mp4"), small: rel("small.mp4") });
@@ -56,7 +56,7 @@ export async function importFile(path: string, id: string, mtime: Date, config: 
   }
   return MediaItem.parse({
     id, path, folder: basename(dirname(path)), type: p.type, ...time, raw,
-    width: p.width, height: p.height, rotation: p.rotation, duration: p.duration, files,
+    width: p.width, height: p.height, rotation: p.rotation, duration: p.duration, ...(p.hdr ? { hdr: true } : {}), files,
   });
 }
 
