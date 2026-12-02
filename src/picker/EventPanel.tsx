@@ -8,6 +8,7 @@ import { addItem, followNames, hideMedia, moveItem, review, setCover, setFeature
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor } from "./candidates";
+import { onToggle } from "./onToggle";
 import { Trimmer } from "./Trimmer";
 
 type Props = { state: State; cell: GridCell; api: Api; save: (change: (p: Picks) => Picks) => void };
@@ -118,7 +119,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
         </div>
       )}
       <label className="check">
-        <input type="checkbox" checked={r.feature} onChange={(e) => save((p) => setFeature(p, r, e.target.checked))} />
+        <input type="checkbox" checked={r.feature} onChange={onToggle(save, (p, on) => setFeature(p, r, on))} />
         Show its name in the fly-over
       </label>
       {r.named === "own" && state.picks.names && (
