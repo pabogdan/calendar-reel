@@ -142,3 +142,8 @@ test("without names, the events with the most footage are still named automatica
 test("names for all kinds names every event", () => {
   expect(named({ names: { kinds: "all" } }).map(([, f, n]) => [f, n])).toEqual([[true, "kind"], [true, "kind"]]);
 });
+
+test("an opening clip in the main list starts from the day it was filmed, where its square plays it", () => {
+  const r = setup([fest], [festA, festB], { events: { [fest.id]: { items: [{ media: festA.id }, { media: festB.id }] } }, opening: { media: festB.id } });
+  expect(r.opening).toMatchObject({ media: festB.id, date: "2026-06-18" });
+});

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addEvent, addItem, followNames, hideMedia, moveItem, setCover, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, shuffleBed, toggleNameKind, moveItem, setCover, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
@@ -92,4 +92,15 @@ test("names can be set to kinds and cleared again", () => {
   const p = setNames(EMPTY_PICKS, { kinds: ["concert"] });
   expect(p.names).toEqual({ kinds: ["concert"] });
   expect("names" in setNames(p, undefined)).toBe(false);
+});
+
+test("quick edits to names and bed folders build on each other instead of undoing each other", () => {
+  let p = toggleNameKind(EMPTY_PICKS, "concert", ["comedy", "concert", "festival"]);
+  p = toggleNameKind(p, "festival", ["comedy", "concert", "festival"]);
+  expect(p.names).toEqual({ kinds: ["concert", "festival"] });
+  expect(toggleNameKind({ ...EMPTY_PICKS, names: { kinds: "all" } }, "comedy", ["comedy", "concert"]).names).toEqual({ kinds: ["concert"] });
+  p = addBedFolder(addBedFolder(p, "/a"), "/b");
+  p = shuffleBed(p, 42);
+  expect(p.bed).toEqual({ folders: ["/a", "/b"], seed: 42 });
+  expect(removeBedFolder(removeBedFolder(p, "/a"), "/b").bed).toEqual({ folders: [], seed: 42 });
 });

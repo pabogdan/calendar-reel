@@ -11,7 +11,7 @@ import { videoProxyArgs } from "../ingest/ffmpegArgs";
 import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
 import { BedItem, Config, EMPTY_PICKS, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
-import { scanBed, type BedScan } from "./bedScan";
+import { scanBed } from "./bedScan";
 import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
@@ -55,13 +55,13 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   app.use(express.json({ limit: "5mb" }));
 
   // The bed folders' stills are made in the background, one scan at a time; a change while scanning runs one more.
-  let bedScan: { running?: Promise<void>; again: boolean; missing: string[] } = { again: false, missing: [] };
+  const bedScan: { running?: Promise<void>; again: boolean } = { again: false };
   const scanBedFolders = () => {
     if (bedScan.running) return void (bedScan.again = true);
     const folders = readJson(ws, "picks.json", Picks, EMPTY_PICKS).bed?.folders ?? [];
     if (!folders.length) return;
     bedScan.running = scanBed(ws, folders)
-      .then((r: BedScan) => void (bedScan.missing = r.missing), () => {})
+      .then(() => {}, () => {})
       .finally(() => {
         bedScan.running = undefined;
         if (bedScan.again) (bedScan.again = false), scanBedFolders();
@@ -77,7 +77,8 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
 
   app.get("/api/bed", (_req, res) => {
     const state = loadState(ws, day());
-    res.json({ items: state.bed, missing: bedScan.missing, scanning: !!bedScan.running });
+    const missing = (state.picks.bed?.folders ?? []).filter((f) => !existsSync(f));
+    res.json({ items: state.bed, missing, scanning: !!bedScan.running });
   });
 
   app.post("/api/bed/scan", (_req, res) => {
@@ -181,6 +182,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     const r = state.resolved.events.find((e) => e.event.id === q.event);
     if (!r) return void fail(404, "That event is not in this year's list");
     const on = q.day ?? "";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(on)) return void fail(400, `${on || "The day"} is not a date (YYYY-MM-DD)`);
     if (!(on >= r.event.date && on <= (r.event.until ?? r.event.date))) return void fail(400, `${on || "That day"} is not one of ${r.event.name}'s days`);
 
     mkdirSync(opts.pastedDir, { recursive: true });

@@ -12,6 +12,11 @@ import { MediaItem } from "../src/shared/schema";
 
 const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
 
+test.skipIf(process.platform !== "win32")("the pasted folder is the same however the repo and workspace paths are spelled", () => {
+  const real = mkdtempSync(join(tmpdir(), "reel-Spelling-"));
+  expect(pastedDir(real.toUpperCase(), { root: real.toLowerCase() })).toBe(pastedDir(real, { root: real }));
+});
+
 test("each workspace gets its own pasted folder under the repo", () => {
   const a = pastedDir("/repo", { root: "/work/one" });
   const b = pastedDir("/repo", { root: "/work/two" });
@@ -79,6 +84,9 @@ describe.skipIf(!hasFfmpeg)("pasting and dropping onto a square", () => {
     expect((await upload(Buffer.alloc(0), alpha)).status).toBe(400);
     expect((await upload(images[0], { ...alpha, event: "2026-01-01-nothing" })).status).toBe(404);
     expect((await upload(images[0], { ...alpha, day: "2026-03-20" })).status).toBe(400);
+    const escape = await upload(images[0], { ...alpha, day: "2026-03-13/../../escape" });
+    expect(escape.status).toBe(400);
+    expect((await escape.json()).error).toMatch(/is not a date/);
     expect((await upload("not really a png", { ...alpha, name: "broken.png" })).status).toBe(400);
     expect(files().sort()).toEqual(before);
   });

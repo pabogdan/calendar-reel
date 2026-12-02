@@ -82,6 +82,29 @@ export function setBed(picks: Picks, bed: Picks["bed"] | undefined): Picks {
   return bed && (bed.folders.length || bed.seed) ? { ...rest, bed } : rest;
 }
 
+/** Names for one more or one fewer kind, starting from what the picks hold now (`present`: the kinds in the year). */
+export function toggleNameKind(picks: Picks, kind: string, present: string[]): Picks {
+  const kinds = picks.names?.kinds;
+  const current = kinds === "all" ? present : kinds ?? [];
+  return setNames(picks, { kinds: current.includes(kind) ? current.filter((k) => k !== kind) : [...current, kind] });
+}
+
+const bedOf = (picks: Picks) => picks.bed ?? { folders: [], seed: 0 };
+
+export function addBedFolder(picks: Picks, folder: string): Picks {
+  const bed = bedOf(picks);
+  return bed.folders.includes(folder) ? picks : setBed(picks, { ...bed, folders: [...bed.folders, folder] });
+}
+
+export function removeBedFolder(picks: Picks, folder: string): Picks {
+  const bed = bedOf(picks);
+  return setBed(picks, { ...bed, folders: bed.folders.filter((f) => f !== folder) });
+}
+
+export function shuffleBed(picks: Picks, seed: number): Picks {
+  return setBed(picks, { ...bedOf(picks), seed });
+}
+
 export function setOpening(picks: Picks, ref: ItemRef | undefined): Picks {
   const { opening: _, ...rest } = picks;
   return ref ? { ...rest, opening: ref } : rest;

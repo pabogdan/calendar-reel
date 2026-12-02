@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { State } from "../server/state";
 import { bedFootage } from "../shared/bed";
 import { bedPool, inFolder } from "../shared/bedPool";
-import { setBed } from "../shared/picksOps";
+import { addBedFolder, removeBedFolder, shuffleBed } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
 
@@ -16,10 +16,9 @@ export function Background({ state, api, save, status }: Props) {
   const [path, setPath] = useState("");
   const bed = state.picks.bed ?? { folders: [], seed: 0 };
   const pool = bedPool(state);
-  const change = (next: Partial<typeof bed>) => save((p) => setBed(p, { ...bed, ...next }));
   const add = () => {
     const folder = path.trim().replace(/^"|"$/g, "");
-    if (folder && !bed.folders.includes(folder)) change({ folders: [...bed.folders, folder] });
+    if (folder) save((p) => addBedFolder(p, folder));
     setPath("");
   };
   const rows = state.cells.length ? Math.max(...state.cells.map((c) => c.row)) + 1 : 0;
@@ -47,7 +46,7 @@ export function Background({ state, api, save, status }: Props) {
               {status.missing.includes(folder) ? "not found" : `${plural(photos, "photo")}, ${plural(items.length - photos, "video")}, ${thisYear} from this year`}
               {status.scanning ? " · reading stills…" : ""}
             </span>
-            <button onClick={() => change({ folders: bed.folders.filter((f) => f !== folder) })}>Remove</button>
+            <button onClick={() => save((p) => removeBedFolder(p, folder))}>Remove</button>
           </div>
         );
       })}
@@ -55,7 +54,7 @@ export function Background({ state, api, save, status }: Props) {
         <input className="grow" placeholder="Paste a folder's path, e.g. D:\Photos\City walks" value={path}
           onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button onClick={add}>Add folder</button>
-        {pool.length > 0 && <button onClick={() => change({ seed: Math.floor(Math.random() * 1e9) })}>Shuffle</button>}
+        {pool.length > 0 && <button onClick={() => save((p) => shuffleBed(p, Math.floor(Math.random() * 1e9)))}>Shuffle</button>}
       </div>
       {pool.length > 0 && (
         <div className="bed-sample">

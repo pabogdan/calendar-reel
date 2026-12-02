@@ -90,3 +90,20 @@ describe.skipIf(!hasFfmpeg)("stills for the bed folders", () => {
     });
   });
 });
+
+test("a bed folder that does not exist is reported missing straight away, before any scan", async () => {
+  const root = mkdtempSync(join(tmpdir(), "reel-bed-missing-"));
+  const gone = join(root, "Not here");
+  writeFileSync(join(root, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(root, "events.json"), "[]");
+  writeFileSync(join(root, "picks.json"), JSON.stringify({ events: {}, hidden: [], added: [], bed: { folders: [gone], seed: 0 } }));
+  const srv = createApp({ root }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  try {
+    const bed = await (await fetch(`http://127.0.0.1:${(srv.address() as AddressInfo).port}/api/bed`)).json();
+    expect(bed.missing).toEqual([gone]);
+    expect(bed.items).toEqual([]);
+  } finally {
+    srv.close();
+  }
+});

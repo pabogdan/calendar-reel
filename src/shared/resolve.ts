@@ -72,8 +72,11 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       const holds = (list: ItemRef[]) => list.some((i) => i.media === id);
       const owner = resolved.find((r) => holds(r.items) || Object.values(r.days).some(holds))
         ?? resolved.find((r) => r.event.date <= night && night <= (r.event.until ?? r.event.date));
-      const day = owner && !holds(owner.items) ? Object.keys(owner.days).sort().find((d) => holds(owner.days[d])) : undefined;
-      if (owner) opening = { ...picks.opening, eventId: owner.event.id, date: day ?? owner.event.date };
+      // The square that plays it: a day whose own list holds it, else the night it was filmed if that day has no list of
+      // its own (that square plays what was filmed that day), else the event's first day.
+      const inList = owner && Object.keys(owner.days).sort().find((d) => holds(owner.days[d]));
+      const filmed = owner && night >= owner.event.date && night <= (owner.event.until ?? owner.event.date) && !owner.days[night] ? night : undefined;
+      if (owner) opening = { ...picks.opening, eventId: owner.event.id, date: inList ?? filmed ?? owner.event.date };
       else warnings.push(`The opening clip ${id} was filmed on a day without an event; the default opening is used`);
     } else warnings.push(`The opening clip ${id} is ${hidden.has(id) ? "hidden" : "missing"}`);
   }

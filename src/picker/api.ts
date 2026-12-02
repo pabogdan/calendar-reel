@@ -1,6 +1,6 @@
 /** The picker's calls to the local server. */
 import type { State } from "../server/state";
-import type { MediaItem, Picks } from "../shared/schema";
+import type { BedItem, MediaItem, Picks } from "../shared/schema";
 
 export type RenderStatus = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
 
@@ -17,7 +17,7 @@ export function createApi(base = "") {
       call<State>("/api/picks", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(picks) }),
     startRender: () => call<RenderStatus>("/api/render", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
     renderStatus: () => call<RenderStatus>("/api/render"),
-    getBed: () => call<{ missing: string[]; scanning: boolean }>("/api/bed"),
+    getBed: () => call<{ items: BedItem[]; missing: string[]; scanning: boolean }>("/api/bed"),
     bedUrl: (id: string) => `${base}/bed/${encodeURIComponent(id)}/thumb`,
     /** A pasted or dropped file for one event's day: stored, imported, and returned as media. */
     upload: (file: Blob, name: string, event: string, day: string) =>

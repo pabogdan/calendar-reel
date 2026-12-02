@@ -20,14 +20,13 @@ export function App() {
   const [bed, setBed] = useState<BedStatus>({ missing: [], scanning: false });
   const folders = JSON.stringify(state?.picks.bed?.folders ?? []);
 
-  // While the server reads stills for the bed folders, check on it; when it is done, load the new stills.
+  // While the server reads stills for the bed folders, check on it.
   useEffect(() => {
-    let wasScanning = false;
+    // Each check brings the stills read so far, so the section is right even when a scan finished before it asked.
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => api.getBed().then((b) => {
       setBed(b);
-      if (wasScanning && !b.scanning) api.getState().then(setState, () => {});
-      wasScanning = b.scanning;
+      setState((s) => s && { ...s, bed: b.items });
       if (b.scanning) timer = setTimeout(check, 1500);
     }, () => {});
     void check();
