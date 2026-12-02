@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cameraAt, cameraTransform, stripCellPx, visibleRows } from "../src/shared/camera";
+import { cameraAt, cameraTransform, projectRow, stripCellPx, visibleRows } from "../src/shared/camera";
 import type { Storyboard } from "../src/shared/storyboard";
 
 const cam = (row: number, tilt: number, rowsVisible = 9) => ({ row, col: 3.5, rowsVisible, tilt });
@@ -58,4 +58,25 @@ test("visible rows reach the bottom of the screen behind the focus when tilted, 
 
 test("the strip's cells fit inside Instagram's safe area", () => {
   expect(stripCellPx(53)).toBe(24);
+});
+
+const view = { width: 1080, height: 1920 };
+
+test("the week under the focus projects to the vanishing point's height, centred", () => {
+  const p = projectRow(cam(10.5, 65), view, 53, 10);
+  expect(p.y).toBeCloseTo(1920 * 0.62, 3);
+  expect(p.left + p.right).toBeCloseTo(1080, 3);
+});
+
+test("weeks ahead sit higher on screen and look narrower", () => {
+  const near = projectRow(cam(10.5, 65), view, 53, 10);
+  const far = projectRow(cam(10.5, 65), view, 53, 16);
+  expect(far.y).toBeLessThan(near.y);
+  expect(far.right - far.left).toBeLessThan(near.right - near.left);
+});
+
+test("seen from straight above, the calendar's width is its grid width times the camera's scale", () => {
+  const p = projectRow(cam(10.5, 0), view, 53, 10);
+  const scale = (1920 - 250 - 350) / (9 * 112);
+  expect(p.right - p.left).toBeCloseTo((7 * 112 - 12) * scale, 3);
 });

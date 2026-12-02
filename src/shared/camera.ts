@@ -47,6 +47,12 @@ export function cameraAt(sb: Storyboard, frame: number): Camera & { shot: Shot["
  * `flipped`: rows run upwards, so that while tilted the weeks still to come lie towards the horizon.
  */
 export function cameraTransform(cam: Camera, view: View, rows: number, flipped: boolean): string {
+  const { scale, x, y, cy } = lens(cam, view, rows, flipped);
+  return `translate(${view.width / 2}px, ${cy}px) perspective(${PERSPECTIVE}px) rotateX(${cam.tilt}deg) scale(${scale}) translate(${-x}px, ${-y}px)`;
+}
+
+/** The numbers behind cameraTransform: grid scale, the grid point at the focus, and the focus's height on screen. */
+function lens(cam: Camera, view: View, rows: number, flipped: boolean) {
   const usable = view.height - SAFE.top - SAFE.bottom;
   const scale = usable / (cam.rowsVisible * PITCH);
   // A square sits at the start of its pitch, so its centre is half a gap before the pitch's centre.
@@ -54,7 +60,20 @@ export function cameraTransform(cam: Camera, view: View, rows: number, flipped: 
   const y = (flipped ? rows - cam.row : cam.row) * PITCH - BASE.gapPx / 2;
   const flatCentre = SAFE.top + usable / 2;
   const cy = mix(flatCentre, view.height * 0.62, Math.min(1, cam.tilt / 65));
-  return `translate(${view.width / 2}px, ${cy}px) perspective(${PERSPECTIVE}px) rotateX(${cam.tilt}deg) scale(${scale}) translate(${-x}px, ${-y}px)`;
+  return { scale, x, y, cy };
+}
+
+/**
+ * Where a week of the flipped (tilted) calendar appears on screen: the height of its squares' centres, and the x of
+ * the calendar's outer left and right edges there. The same projection as cameraTransform, done by hand.
+ */
+export function projectRow(cam: Camera, view: View, rows: number, row: number): { y: number; left: number; right: number } {
+  const { scale, x, y, cy } = lens(cam, view, rows, true);
+  const a = (cam.tilt * Math.PI) / 180;
+  const Y = scale * ((rows - 1 - row) * PITCH + BASE.cellPx / 2 - y);
+  const w = 1 - (Y * Math.sin(a)) / PERSPECTIVE;
+  const sx = (px: number) => view.width / 2 + (scale * (px - x)) / w;
+  return { y: cy + (Y * Math.cos(a)) / w, left: sx(0), right: sx(7 * PITCH - BASE.gapPx) };
 }
 
 /** Rows worth drawing: those between the focus and the bottom of the screen, and far ahead towards the horizon when tilted. */
