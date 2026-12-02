@@ -127,6 +127,19 @@ test("reel data uses absolute URLs by id and carries a storyboard", async () => 
   expect(r.closing).toBe("2026 · 1 event");
 });
 
+test("footage hidden in the picker never reaches the reel, not even the footage bed", async () => {
+  const file = join(root, "picks.json");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+  writeFileSync(file, JSON.stringify({ events: {}, hidden: [inYear.id], added: [] }));
+  try {
+    const r = await (await fetch(`${base}/api/reel`)).json();
+    expect(r.media[inYear.id]).toBeUndefined();
+  } finally {
+    if (before === undefined) writeFileSync(file, JSON.stringify({ events: {}, hidden: [], added: [] }));
+    else writeFileSync(file, before);
+  }
+});
+
 test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening gets a full-size copy of its window, made ahead of the render, never half-written", async () => {
   const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-"));
   const clip = join(hqRoot, "clip.mp4");

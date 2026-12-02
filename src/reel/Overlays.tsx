@@ -12,6 +12,14 @@ export const CAPTION_MAX_WIDTH = 0.45;
 const FADE_IN = 0.9;
 const FADE_OUT = 0.7;
 
+/** How visible a name is `local` frames into its `frames`; on a short name both fades shrink to fit inside it. */
+export function captionOpacity(local: number, frames: number, fps: number): number {
+  const inF = FADE_IN * fps;
+  const outF = FADE_OUT * fps;
+  const k = Math.min(1, (frames - 1) / (inF + outF));
+  return interpolate(local, [0, inF * k, frames - outF * k, frames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+}
+
 /**
  * Event names during the fly-over: each at the left or right edge of the screen, level with its week (`place` gives
  * the week's height on screen at this frame), wrapping towards the middle.
@@ -21,10 +29,7 @@ export function Caption({ captions, frame, place }: { captions: CaptionT[]; fram
   return (
     <>
       {captions.filter((c) => frame >= c.start && frame < c.start + c.frames).map((c) => {
-        const inF = Math.min(c.frames / 2, Math.round(FADE_IN * fps));
-        const outF = Math.min(c.frames / 2, Math.round(FADE_OUT * fps));
-        const opacity = interpolate(frame - c.start, [0, inF, c.frames - outF, c.frames], [0, 1, 1, 0],
-          { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        const opacity = captionOpacity(frame - c.start, c.frames, fps);
         const side = c.side === "left" ? { left: CAPTION_EDGE, textAlign: "left" as const } : { right: CAPTION_EDGE, textAlign: "right" as const };
         return (
           <div key={`${c.start}:${c.text}`} style={{ position: "absolute", top: place(c.row).y, transform: "translateY(-50%)",

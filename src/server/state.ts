@@ -46,8 +46,10 @@ export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> 
 /** `hq`: full-size copies ready on disk (the opening's window), by media id: file name and where in the clip it starts. */
 export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number }> = new Map()): ReelData {
   const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
+  // Hidden footage is left out entirely: Hide removes it everywhere, the footage bed included.
+  const hidden = new Set(state.picks.hidden);
   const media = Object.fromEntries(
-    state.media.map((m) => [
+    state.media.filter((m) => !hidden.has(m.id)).map((m) => [
       m.id,
       {
         type: m.type,

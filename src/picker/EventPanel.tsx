@@ -49,7 +49,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
       </p>
       <label className="check">
         <input type="checkbox" checked={r.feature} onChange={(e) => save((p) => setFeature(p, r, e.target.checked))} />
-        Linger here in the fly-over, with a caption
+        Show its name in the fly-over
       </label>
       <label className="check">
         <input type="checkbox" checked={widen} onChange={(e) => setWiden(e.target.checked)} />

@@ -61,8 +61,9 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
 /**
  * The camera flies at constant speed, so each featured event's week is passed at a known frame. Its name comes up
  * captionLead before that and is gone captionClear before; a name that would be on screen under captionMin is dropped.
- * Side: Monday to Wednesday left, Friday to Sunday right, Thursdays alternate; a name on screen together with the
- * previous one never takes the same side.
+ * Side: Monday to Wednesday left, Friday to Sunday right, Thursdays alternate. At most one name is on each side at a
+ * time: a name takes the other side when its own is busy; when both are busy, the name already on its side leaves as
+ * it comes, unless that would cut the earlier name below captionMin, in which case the new name is left out.
  */
 function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows: number, frames: number,
   shotStart: number, f: (s: number) => number): Caption[] {
@@ -80,9 +81,16 @@ function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, 
     const stop = pass - f(SECONDS.captionClear);
     if (stop - start < f(SECONDS.captionMin)) continue;
     const { name, col } = stops.get(row)!;
-    let side: Caption["side"] = col < 3 || (col === 3 && out.length % 2 === 0) ? "left" : "right";
-    const prev = out.at(-1);
-    if (prev && start < prev.start + prev.frames && prev.side === side) side = side === "left" ? "right" : "left";
+    const preferred: Caption["side"] = col < 3 || (col === 3 && out.length % 2 === 0) ? "left" : "right";
+    const other: Caption["side"] = preferred === "left" ? "right" : "left";
+    const busy = (side: Caption["side"]) => out.find((c) => c.side === side && c.start + c.frames > start);
+    let side = preferred;
+    if (busy(preferred) && !busy(other)) side = other;
+    const occupant = busy(side);
+    if (occupant) {
+      if (start - occupant.start < f(SECONDS.captionMin)) continue;
+      occupant.frames = start - occupant.start;
+    }
     out.push({ start, frames: stop - start, text: name, row, side });
   }
   return out;

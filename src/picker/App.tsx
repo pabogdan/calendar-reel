@@ -89,8 +89,8 @@ export function App() {
             <div className="panel">
               <h2>Pick a day</h2>
               <p className="sub">
-                Click a square. Coloured squares have events; dimmed ones still use suggested footage. A dot marks events the camera
-                lingers over, a star the opening moment.
+                Click a square. Coloured squares have events; dimmed ones still use suggested footage. A dot marks events whose name
+                is shown in the fly-over, a star the opening moment.
               </p>
             </div>
           )}

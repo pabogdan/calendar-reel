@@ -109,3 +109,18 @@ test("at 120 bpm with the first beat at 0.1 s every later shot starts on a beat"
   expect(sb.totalFrames).toBe(1050);
   sb.shots.forEach((s) => expect(s.keys.at(-1)!.frame).toBe(s.frames));
 });
+
+test("however many names come close together, two on the same side are never on screen at once", () => {
+  const sundays = ["2026-05-03", "2026-05-10", "2026-05-17", "2026-05-24", "2026-05-31"].map((d, i) => ev(d, `S${i}`));
+  const resolved: Resolved = {
+    events: sundays.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true })),
+    warnings: [],
+  };
+  const c = config();
+  const caps = buildStoryboard(resolved, buildCells(2026, resolved, [], c, "2026-12-01"), c).captions;
+  expect(caps.length).toBeGreaterThanOrEqual(3);
+  for (const a of caps) for (const b of caps) {
+    if (a !== b && a.side === b.side && a.start <= b.start) expect(a.start + a.frames).toBeLessThanOrEqual(b.start);
+  }
+  expect(caps.every((x) => x.frames >= 30)).toBe(true);
+});
