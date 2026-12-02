@@ -19,17 +19,20 @@ Change settings before code. Re-render after each change (`npm run render`, or t
 | Small line above the year | `title` |
 | Leave out the rest of the year | `until`: last day shown |
 
-Which events the camera lingers over, which clip opens the reel, and what plays in each square are chosen in the picker, not here.
+Which events get their name shown during the fly-over, which clip opens the reel, and what plays in each square are chosen in the picker, not here.
 
 ## Code (when settings are not enough)
 
 | Want | Where |
 |---|---|
-| Length of opening, pull-back, fade, final strip, linger | `SECONDS` in `src/shared/storyboard.ts` |
+| Length of opening, pull-back, fade, final strip; how early names come up and go (`captionLead`, `captionClear`) | `SECONDS` in `src/shared/storyboard.ts` |
 | Tilt angle, rows in view, where the fly-over starts | `TILT`, `FLY_ROWS`, `FLY_START_ROW`, `OPEN_ROWS` in `src/shared/storyboard.ts` |
 | Perspective strength, safe areas | `PERSPECTIVE`, `SAFE` in `src/shared/camera.ts` |
 | How long photos and clips play in a square | `PHOTO_SECONDS`, `MAX_CLIP_SECONDS` in `src/reel/SquareMedia.tsx` |
-| Fonts, caption and closing layout | `src/reel/Overlays.tsx` |
+| Fonts, caption and closing layout, how fast names fade | `src/reel/Overlays.tsx` |
+| Footage bed under the calendar: curve, depth, how far it reaches, tile size | `BED` in `src/shared/bed.ts` |
+| How see-through empty squares are in the reel (the picker keeps them solid) | `EMPTY` in `src/reel/Reel.tsx` |
+| How grey and dim the footage bed is | `filter` in `src/reel/FootageBed.tsx` |
 | Square shape, empty-day colour, trip colours | `src/ui/Grid.tsx` (shared with the picker) |
 
 Run `npm test` after code changes: the storyboard and camera tests pin the shot order, total length and safe areas. If you change a pinned value on purpose, update its test in the same change.

@@ -1,21 +1,40 @@
 /** Text on top of the grid: event captions during the fly-over, the year's counts beside the final strip. */
-import { interpolate } from "remotion";
+import { interpolate, useVideoConfig } from "remotion";
 import { SAFE } from "../shared/camera";
 import type { Caption as CaptionT } from "../shared/storyboard";
 
 const FONT = '"Segoe UI", "Helvetica Neue", Arial, sans-serif';
 const SHADOW = "0 2px 18px rgba(0,0,0,.85)";
 
-export function Caption({ captions, frame }: { captions: CaptionT[]; frame: number }) {
-  const c = captions.find((c) => frame >= c.start && frame < c.start + c.frames);
-  if (!c) return null;
-  const local = frame - c.start;
-  const opacity = interpolate(local, [0, 5, c.frames - 5, c.frames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+/** Names sit this far from the screen edge, and wrap within this share of the width. */
+export const CAPTION_EDGE = 48;
+export const CAPTION_MAX_WIDTH = 0.45;
+const FADE_IN = 0.9;
+const FADE_OUT = 0.7;
+
+/**
+ * Event names during the fly-over: each at the left or right edge of the screen, level with its week (`place` gives
+ * the week's height on screen at this frame), wrapping towards the middle.
+ */
+export function Caption({ captions, frame, place }: { captions: CaptionT[]; frame: number; place: (row: number) => { y: number } }) {
+  const { fps } = useVideoConfig();
   return (
-    <div style={{ position: "absolute", left: 60, right: 60, bottom: SAFE.bottom + 40, textAlign: "center", opacity,
-      color: "#fff", fontFamily: FONT, fontSize: 64, fontWeight: 800, lineHeight: 1.1, textShadow: SHADOW }}>
-      {c.text}
-    </div>
+    <>
+      {captions.filter((c) => frame >= c.start && frame < c.start + c.frames).map((c) => {
+        const inF = Math.min(c.frames / 2, Math.round(FADE_IN * fps));
+        const outF = Math.min(c.frames / 2, Math.round(FADE_OUT * fps));
+        const opacity = interpolate(frame - c.start, [0, inF, c.frames - outF, c.frames], [0, 1, 1, 0],
+          { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+        const side = c.side === "left" ? { left: CAPTION_EDGE, textAlign: "left" as const } : { right: CAPTION_EDGE, textAlign: "right" as const };
+        return (
+          <div key={`${c.start}:${c.text}`} style={{ position: "absolute", top: place(c.row).y, transform: "translateY(-50%)",
+            maxWidth: `${CAPTION_MAX_WIDTH * 100}%`, ...side, opacity, color: "#fff", fontFamily: FONT, fontSize: 46, fontWeight: 800, lineHeight: 1.08,
+            textShadow: SHADOW }}>
+            {c.text}
+          </div>
+        );
+      })}
+    </>
   );
 }
 

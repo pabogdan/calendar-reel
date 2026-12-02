@@ -20,11 +20,13 @@ export type GridProps = {
   /** Weeks run upwards (January at the bottom), used while the camera is tilted. */
   flipped?: boolean;
   monthLabels?: boolean;
+  /** Colour of squares with nothing on them; the reel makes them see-through so the footage bed shows. */
+  emptyColour?: string;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected, flipped = false, monthLabels = false }: GridProps) {
+export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected, flipped = false, monthLabels = false, emptyColour = GRID_COLOURS.empty }: GridProps) {
   const pitch = cellPx + gapPx;
   const rows = Math.max(...cells.map((c) => c.row)) + 1;
   const y = (row: number) => (flipped ? rows - 1 - row : row) * pitch;
@@ -49,7 +51,7 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
               borderRadius: radius,
               overflow: "hidden",
               cursor: onSelect ? "pointer" : undefined,
-              background: c.color ?? (tint ? `color-mix(in srgb, ${tint} 40%, transparent)` : GRID_COLOURS.empty),
+              background: c.color ?? (tint ? `color-mix(in srgb, ${tint} 40%, transparent)` : emptyColour),
               outline: selected === c.date ? `${line * 1.5}px solid #fff` : undefined,
             }}
           >
