@@ -23,7 +23,7 @@ const report = await runIngest(ws, {
     else if (++n % 10 === 0) console.log(`${n} files done`);
   },
 });
-console.log(`Added ${report.added}, kept ${report.kept}, skipped ${report.skipped.length}.`);
+console.log(`Added ${report.added}, kept ${report.kept}, skipped ${report.skipped.length}; ${report.otherYear} from other years left out.`);
 for (const s of report.skipped.filter((s) => s.reason !== "unsupported type")) console.log(`  ${s.path}: ${s.reason}`);
 const unsupported = report.skipped.filter((s) => s.reason === "unsupported type").length;
 if (unsupported) console.log(`  ${unsupported} files of other types (RAW, text, ...) were ignored.`);
