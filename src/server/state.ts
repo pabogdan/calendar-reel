@@ -1,10 +1,11 @@
 /** Everything the picker and the reel need, computed from the workspace files. */
 import { z } from "zod";
+import { bedPool } from "../shared/bedPool";
 import { buildCells, type GridCell } from "../shared/cells";
 import { nightDate } from "../shared/dates";
 import { matchMedia, type MatchResult } from "../shared/match";
 import { resolvePicks, type Resolved } from "../shared/resolve";
-import { Config, EMPTY_PICKS, MediaItem, parseEvents, Picks, Trip, type Event } from "../shared/schema";
+import { BedItem, Config, EMPTY_PICKS, MediaItem, parseEvents, Picks, Trip, type Event } from "../shared/schema";
 import { closingText, yearStats } from "../shared/stats";
 import { buildStoryboard, type Storyboard } from "../shared/storyboard";
 import { readJson, type Workspace } from "../shared/workspace";
@@ -20,6 +21,8 @@ export type State = {
   cells: GridCell[];
   closing: string;
   warnings: string[];
+  /** Stills from every folder ever scanned for the bed (bed.json); `bedPool` picks the ones in use. */
+  bed: BedItem[];
 };
 
 export function loadState(ws: Workspace, today: string, picksOverride?: Picks): State {
@@ -37,11 +40,15 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
   const resolved = resolvePicks(events, media, picks, matched, config);
   const cells = buildCells(config.year, resolved, trips, config, today);
   const closing = closingText(yearStats(resolved, trips, config), config);
-  return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings };
+  const bed = readJson(ws, "bed.json", z.array(BedItem), []);
+  return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings, bed };
 }
 
 export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; thumb: string };
-export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & { storyboard: Storyboard; media: Record<string, ReelMedia> };
+/** `bed`: the bed folders' stills by id, when the owner chose folders and they hold usable footage; else the default bed. */
+export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & {
+  storyboard: Storyboard; media: Record<string, ReelMedia>; bed?: Record<string, { day?: string; thumb: string }>; bedSeed: number;
+};
 
 /** `hq`: full-size copies ready on disk (the opening's window), by media id: file name and where in the clip it starts. */
 export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number }> = new Map()): ReelData {
@@ -63,6 +70,10 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
       },
     ]),
   );
+  const pool = bedPool(state);
+  const bed = pool.length
+    ? Object.fromEntries(pool.map((b) => [b.id, { ...(b.day ? { day: b.day } : {}), thumb: `${publicUrl}/bed/${encodeURIComponent(b.id)}/thumb` }]))
+    : undefined;
   const { config, cells, resolved, closing } = state;
-  return { config, cells, resolved, closing, storyboard: buildStoryboard(resolved, cells, config), media };
+  return { config, cells, resolved, closing, storyboard: buildStoryboard(resolved, cells, config), media, bed, bedSeed: state.picks.bed?.seed ?? 0 };
 }

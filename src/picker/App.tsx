@@ -4,6 +4,7 @@ import type { State } from "../server/state";
 import type { Picks } from "../shared/schema";
 import { Grid } from "../ui/Grid";
 import { createApi, type RenderStatus } from "./api";
+import { Background, type BedStatus } from "./Background";
 import { EventPanel } from "./EventPanel";
 import { NamesBar } from "./NamesBar";
 import { createSaver } from "./saver";
@@ -16,6 +17,22 @@ export function App() {
   const [error, setError] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const [render, setRender] = useState<RenderStatus>({ state: "idle", progress: 0 });
+  const [bed, setBed] = useState<BedStatus>({ missing: [], scanning: false });
+  const folders = JSON.stringify(state?.picks.bed?.folders ?? []);
+
+  // While the server reads stills for the bed folders, check on it; when it is done, load the new stills.
+  useEffect(() => {
+    let wasScanning = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => api.getBed().then((b) => {
+      setBed(b);
+      if (wasScanning && !b.scanning) api.getState().then(setState, () => {});
+      wasScanning = b.scanning;
+      if (b.scanning) timer = setTimeout(check, 1500);
+    }, () => {});
+    void check();
+    return () => clearTimeout(timer);
+  }, [folders]);
 
   useEffect(() => {
     api.getState().then(setState, (e: Error) => setError(e.message));
@@ -97,6 +114,7 @@ export function App() {
             </div>
           )}
           <UnmatchedTray state={state} api={api} save={save} />
+          <Background state={state} api={api} save={save} status={bed} />
         </div>
       </div>
     </>

@@ -77,6 +77,11 @@ export function setNames(picks: Picks, names: Picks["names"] | undefined): Picks
   return names ? { ...rest, names } : rest;
 }
 
+export function setBed(picks: Picks, bed: Picks["bed"] | undefined): Picks {
+  const { bed: _, ...rest } = picks;
+  return bed && (bed.folders.length || bed.seed) ? { ...rest, bed } : rest;
+}
+
 export function setOpening(picks: Picks, ref: ItemRef | undefined): Picks {
   const { opening: _, ...rest } = picks;
   return ref ? { ...rest, opening: ref } : rest;

@@ -46,6 +46,12 @@
       .names-bar button.on { background: var(--accent); color: #000; }
       .names-bar button.link { background: none; border: none; color: var(--ink2); text-decoration: underline; cursor: pointer; }
       .warn-text { color: var(--warn); }
+      .folder-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; margin-bottom: 6px; }
+      .folder-row .path { word-break: break-all; }
+      input.grow { flex: 1; min-width: 200px; background: #1b1b1a; color: var(--ink); border: 1px solid #3a3a37; border-radius: 6px; padding: 5px 8px; font: inherit; }
+      .bed-sample { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+      .bed-row { display: flex; gap: 4px; }
+      .bed-row img { width: 56px; height: 56px; object-fit: cover; filter: grayscale(.85) brightness(.6); border-radius: 4px; }
       .row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
       .notice { background: #3a2f12; border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin: 0 16px; }
       .error { background: #3a1414; border-color: #c44; }

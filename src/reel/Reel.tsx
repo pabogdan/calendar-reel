@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import type { ReelData } from "../server/state";
-import { bedTiles, weekFootage } from "../shared/bed";
+import { bedFootage, bedTiles, weekFootage } from "../shared/bed";
 import { BASE, cameraAt, cameraTransform, PITCH, projectRow, visibleRows } from "../shared/camera";
 import { itemsForDay } from "../shared/days";
 import { Grid } from "../ui/Grid";
@@ -19,7 +19,10 @@ const EMPTY = "rgba(44, 44, 42, 0.45)";
 export const Reel = ({ data }: ReelProps) => {
   const frame = useCurrentFrame();
   const { width, height } = useVideoConfig();
-  const footage = useMemo(() => (data ? weekFootage(data.media, data.cells) : []), [data]);
+  // The owner's bed folders when they chose some, else the footage dated around each week.
+  const footage = useMemo(() => !data ? []
+    : data.bed ? bedFootage(Object.entries(data.bed).map(([id, b]) => ({ id, day: b.day })), data.cells, data.bedSeed)
+    : weekFootage(data.media, data.cells), [data]);
   if (!data) return <AbsoluteFill style={{ background: BACKGROUND }} />;
 
   const sb = data.storyboard;
@@ -37,7 +40,7 @@ export const Reel = ({ data }: ReelProps) => {
   return (
     <AbsoluteFill style={{ background: BACKGROUND, overflow: "hidden" }}>
       <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transformStyle: "preserve-3d", transform: cameraTransform(cam, { width, height }, sb.rows, flipped) }}>
-        {showBed && <FootageBed tiles={bedTiles(cam.row, sb.rows, footage, gridWidth)} media={data.media} />}
+        {showBed && <FootageBed tiles={bedTiles(cam.row, sb.rows, footage, gridWidth)} thumbOf={(id) => data.bed?.[id]?.thumb ?? data.media[id].thumb} />}
         <Grid
           cells={data.cells}
           cellPx={BASE.cellPx}

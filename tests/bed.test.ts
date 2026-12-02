@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { BED, bedTiles, weekFootage } from "../src/shared/bed";
+import { BED, bedFootage, bedTiles, weekFootage } from "../src/shared/bed";
+import { addDays } from "../src/shared/dates";
 import { buildCells } from "../src/shared/cells";
 import { config } from "./helpers";
 
@@ -42,4 +43,30 @@ test("tiles fade towards both rims, and the bed curves around an axis under the 
   expect(op(3)).toBeGreaterThan(op(4));
   expect(op(-3)).toBeCloseTo(op(3), 6);
   expect(row.find((t) => t.key === `${k}:0`)!.transform).toContain(`translateZ(${BED.radius - BED.depth}px)`);
+});
+
+const spread = Array.from({ length: 30 }, (_, i) => ({ id: `y${i}`, day: addDays("2026-01-03", i * 12) }));
+const dayNum = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+
+test("bed footage comes from the footage nearest in date to each week", () => {
+  const table = bedFootage(spread, cells, 7);
+  for (const row of [0, 20, 45]) {
+    const mid = cells.filter((c) => c.row === row).reduce((n, c) => n + dayNum(c.date), 0) / cells.filter((c) => c.row === row).length;
+    const nearest = [...spread].sort((a, b) => Math.abs(dayNum(a.day) - mid) - Math.abs(dayNum(b.day) - mid)).slice(0, 24).map((p) => p.id);
+    expect(table[row]).toHaveLength(12);
+    for (const id of table[row]) expect(nearest).toContain(id);
+  }
+});
+
+test("the same seed gives the same bed; another seed changes it", () => {
+  expect(bedFootage(spread, cells, 7)).toEqual(bedFootage(spread, cells, 7));
+  expect(bedFootage(spread, cells, 8)).not.toEqual(bedFootage(spread, cells, 7));
+});
+
+test("undated footage only fills weeks with nothing dated near", () => {
+  const june = Array.from({ length: 30 }, (_, i) => ({ id: `j${i}`, day: addDays("2026-06-01", i) }));
+  const undated = Array.from({ length: 5 }, (_, i) => ({ id: `u${i}` }));
+  const juneRow = cells.find((c) => c.date === "2026-06-15")!.row;
+  expect(bedFootage([...june, ...undated], cells, 1)[juneRow].some((id) => id.startsWith("u"))).toBe(false);
+  expect(new Set(bedFootage(undated, cells, 1)[juneRow])).toEqual(new Set(undated.map((u) => u.id)));
 });

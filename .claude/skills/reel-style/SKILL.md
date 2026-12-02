@@ -33,6 +33,8 @@ Which events get their name shown during the fly-over, which clip opens the reel
 | Footage bed under the calendar: curve, depth, how far it reaches, tile size | `BED` in `src/shared/bed.ts` |
 | How see-through empty squares are in the reel (the picker keeps them solid) | `EMPTY` in `src/reel/Reel.tsx` |
 | How grey and dim the footage bed is | `filter` in `src/reel/FootageBed.tsx` |
+| Which footage the bed shows | The picker's Background section: add folders (this year's footage from them, nearest each week first) and Shuffle; saved as `bed` in `picks.json` |
+| Which events are named in the fly-over | The picker's "Names in the fly-over" bar (all, or by kind; an event's own tick wins); saved as `names` in `picks.json` |
 | Square shape, empty-day colour, trip colours | `src/ui/Grid.tsx` (shared with the picker) |
 
 Run `npm test` after code changes: the storyboard and camera tests pin the shot order, total length and safe areas. If you change a pinned value on purpose, update its test in the same change.

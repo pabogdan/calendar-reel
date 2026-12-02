@@ -120,7 +120,20 @@ export const Picks = z.object({
   added: z.array(Event).default([]),
   /** Which kinds of event are named in the fly-over; an event's own `feature` still wins. Unset: one by one, as before. */
   names: z.object({ kinds: z.union([z.literal("all"), z.array(z.string())]) }).optional(),
+  /** Folders the footage bed draws from (this year's footage only, nearest each week), and the shuffle's seed. */
+  bed: z.object({ folders: z.array(z.string()).default([]), seed: z.number().int().default(0) }).optional(),
 });
 export type Picks = z.infer<typeof Picks>;
+
+/** A still for the footage bed, from one of the bed folders (bed.json). `day` is absent when only the file's date is known. */
+export const BedItem = z.object({
+  id: z.string(),
+  path: z.string(),
+  folder: z.string(),
+  type: z.enum(["photo", "video"]),
+  day: isoDate.optional(),
+  thumb: z.string(),
+});
+export type BedItem = z.infer<typeof BedItem>;
 
 export const EMPTY_PICKS: Picks = { events: {}, hidden: [], added: [] };

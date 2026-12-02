@@ -28,6 +28,44 @@ export function weekFootage(media: Record<string, { day: string }>, cells: GridC
       .slice(0, PER_WEEK).map((d) => d.id));
 }
 
+const POOL = 24;
+const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`) / 86_400_000;
+
+/** A small seeded random generator (mulberry32), so a seed always deals the same bed. */
+function random(seed: number) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * For each week row, 12 ids from the owner's bed folders: the 24 nearest in date to the week's middle (undated footage
+ * counts as farthest of all), shuffled with `seed`. The same pool, cells and seed always give the same table.
+ */
+export function bedFootage(pool: { id: string; day?: string }[], cells: GridCell[], seed: number): string[][] {
+  const rows = cells.length ? Math.max(...cells.map((c) => c.row)) + 1 : 0;
+  return Array.from({ length: rows }, (_, r) => {
+    const week = cells.filter((c) => c.row === r);
+    const mid = week.reduce((n, c) => n + dayNumber(c.date), 0) / week.length;
+    const near = pool
+      .map((p, i) => ({ id: p.id, i, d: p.day ? Math.abs(dayNumber(p.day) - mid) : Infinity }))
+      .sort((a, b) => a.d - b.d || a.i - b.i)
+      .slice(0, POOL)
+      .map((p) => p.id);
+    const next = random(seed * 1000 + r);
+    for (let i = near.length - 1; i > 0; i--) {
+      const j = Math.floor(next() * (i + 1));
+      [near[i], near[j]] = [near[j], near[i]];
+    }
+    return near.slice(0, PER_WEEK);
+  });
+}
+
 /** `key` is `${k}:${a}`: the tile row, then the position round the curve (0 under the middle column). */
 export type BedTile = { key: string; media: string; left: number; top: number; transform: string; opacity: number };
 

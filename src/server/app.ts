@@ -9,8 +9,9 @@ import { fileURLToPath } from "node:url";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
 import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
-import { Config, MediaItem, Picks, Trip } from "../shared/schema";
+import { BedItem, Config, EMPTY_PICKS, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
+import { scanBed, type BedScan } from "./bedScan";
 import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
@@ -39,7 +40,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       return;
     }
     const origin = req.headers.origin;
-    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path.startsWith("/media/"))) {
+    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path.startsWith("/media/") || req.path.startsWith("/bed/"))) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
     }
@@ -53,10 +54,43 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   });
   app.use(express.json({ limit: "5mb" }));
 
+  // The bed folders' stills are made in the background, one scan at a time; a change while scanning runs one more.
+  let bedScan: { running?: Promise<void>; again: boolean; missing: string[] } = { again: false, missing: [] };
+  const scanBedFolders = () => {
+    if (bedScan.running) return void (bedScan.again = true);
+    const folders = readJson(ws, "picks.json", Picks, EMPTY_PICKS).bed?.folders ?? [];
+    if (!folders.length) return;
+    bedScan.running = scanBed(ws, folders)
+      .then((r: BedScan) => void (bedScan.missing = r.missing), () => {})
+      .finally(() => {
+        bedScan.running = undefined;
+        if (bedScan.again) (bedScan.again = false), scanBedFolders();
+      });
+  };
+
   app.get("/api/state", (_req, res) => {
     const state = loadState(ws, day());
     void prepare(state);
+    scanBedFolders();
     res.json(state);
+  });
+
+  app.get("/api/bed", (_req, res) => {
+    const state = loadState(ws, day());
+    res.json({ items: state.bed, missing: bedScan.missing, scanning: !!bedScan.running });
+  });
+
+  app.post("/api/bed/scan", (_req, res) => {
+    scanBedFolders();
+    res.json({ scanning: !!bedScan.running });
+  });
+
+  app.get("/bed/:id/thumb", (req, res) => {
+    const item = readJson(ws, "bed.json", z.array(BedItem), []).find((b) => b.id === req.params.id);
+    if (!item) return void res.sendStatus(404);
+    res.sendFile(join(ws.root, "proxies", item.thumb), { maxAge: "1h" }, (err) => {
+      if (err && !res.headersSent) res.sendStatus(404);
+    });
   });
 
   app.put("/api/picks", (req, res) => {
@@ -66,7 +100,9 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       return;
     }
     const state = loadState(ws, day(), parsed.data);
+    const before = readJson(ws, "picks.json", Picks, EMPTY_PICKS).bed?.folders ?? [];
     writeJsonAtomic(ws, "picks.json", parsed.data);
+    if (JSON.stringify(before) !== JSON.stringify(parsed.data.bed?.folders ?? [])) scanBedFolders();
     void prepare(state);
     res.json(state);
   });
