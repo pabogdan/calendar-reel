@@ -4,10 +4,10 @@ import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { coverForDay, itemsForDay } from "../shared/days";
-import { addItem, followNames, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
-import type { Picks } from "../shared/schema";
+import { addEvent, addItem, followNames, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
+import { eventId, type Picks } from "../shared/schema";
 import type { Api } from "./api";
-import { candidatesFor } from "./candidates";
+import { candidatesFor, nearby } from "./candidates";
 import { onToggle } from "./onToggle";
 import { Trimmer } from "./Trimmer";
 
@@ -42,10 +42,32 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const events = cell.eventIds.map((id) => state.resolved.events.find((r) => r.event.id === id)!).filter(Boolean);
   const r = events[Math.min(tab, events.length - 1)];
   if (!r) {
+    const hiddenIds = new Set(state.picks.hidden);
+    const around = nearby(cell.date, state.media, state.config.nightEndsAt).filter((m) => !hiddenIds.has(m.id));
+    const makeEvent = () => {
+      const name = window.prompt(`Name of the event on ${dayLabel(cell.date)}?`);
+      if (!name) return;
+      const kind = window.prompt("Kind (concert, festival, comedy, other)?", "other") || "other";
+      save((p) => addEvent(p, { id: eventId({ date: cell.date, name }), date: cell.date, name, kind }));
+    };
     return (
       <div className="panel">
-        <h2>{cell.date}</h2>
-        <p className="sub">No event on this day. Footage from days without events is in the tray below.</p>
+        <h2>{dayLabel(cell.date)}</h2>
+        <p className="sub">No event on this day.</p>
+        <button onClick={makeEvent}>Make an event on this day</button>
+        <h3>Footage within a week ({around.length})</h3>
+        {around.length === 0 && <p className="muted">Nothing filmed within a week of this day.</p>}
+        <div className="thumbs">
+          {around.map((m) => (
+            <div key={m.id} className="thumb" title={`${m.path}\n${m.takenAt}`}>
+              <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
+              <span className="badge">{dayLabel(nightDate(m.takenAt, state.config.nightEndsAt))}{m.type === "video" ? ` ▶ ${m.duration?.toFixed(0)}s` : ""}</span>
+              <div style={{ position: "absolute", bottom: 4, left: 4 }}>
+                <button onClick={() => save((p) => hideMedia(p, m.id))} title="Leave it out of the reel everywhere">Hide</button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
@@ -202,7 +224,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
         {!other && (
           <label className="check">
             <input type="checkbox" checked={widen} onChange={(e) => setWiden(e.target.checked)} />
-            Show a day either side
+            Show a week either side
           </label>
         )}
         <label className="check">

@@ -37,3 +37,10 @@ test("a festival's panel has a tab for each of its days; a one-day event has non
 test("each clip in the list shows where its original file is", () => {
   expect(html(cell("2026-06-18", fest.id))).toMatch(/class="path"[^>]*>\/invented\/folder\/clip-one\.mp4</);
 });
+
+test("a day without an event offers the footage from around it and a way to make an event there", () => {
+  const out = html({ date: "2026-06-22", row: 0, col: 0, eventIds: [], today: false } as GridCell);
+  expect(out).toContain("Make an event on this day");
+  expect(out).toContain("Footage within a week (1)");
+  expect(out).toContain("Thu 18 Jun");
+});
