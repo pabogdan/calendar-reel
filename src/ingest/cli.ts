@@ -1,4 +1,6 @@
 /** npm run ingest: read new media in the workspace's folders and make proxies. */
+import { existsSync } from "node:fs";
+import { pastedDir } from "../server/pasted";
 import { findWorkspace } from "../shared/workspace";
 import { runIngest } from "./run";
 
@@ -12,8 +14,10 @@ process.on("SIGINT", () => {
   console.log("Stopping after the files in progress (Ctrl+C again to stop at once)...");
   stop.abort();
 });
+const pasted = pastedDir(process.cwd(), ws);
 const report = await runIngest(ws, {
   signal: stop.signal,
+  extraFolders: existsSync(pasted) ? [pasted] : [],
   log: (line) => {
     if (line.startsWith("skipped")) console.log(line);
     else if (++n % 10 === 0) console.log(`${n} files done`);

@@ -1,17 +1,21 @@
 /** The local server: workspace state and picks for the picker, media by id for both front ends, and render jobs. */
 import express, { type NextFunction, type Request, type Response } from "express";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
-import { MediaItem, Picks } from "../shared/schema";
+import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
+import { Config, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
-export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn };
+/** `pastedDir`: where photos and videos pasted or dropped onto squares are kept (see pasted.ts). */
+export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn; pastedDir?: string };
 type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -39,7 +43,9 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
     }
-    if ((req.method === "POST" || req.method === "PUT") && !req.is("application/json")) {
+    // Uploads are raw bytes; octet-stream is not a type a plain form or a simple cross-site request can send.
+    const upload = req.path === "/api/upload" && req.is("application/octet-stream");
+    if ((req.method === "POST" || req.method === "PUT") && !req.is("application/json") && !upload) {
       res.status(415).json({ error: "Send JSON" });
       return;
     }
@@ -125,6 +131,58 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     return copy && existsSync(hqPath(copy.item.id, copy.name))
       ? new Map([[copy.item.id, { name: copy.name, start: copy.start }]]) : new Map();
   };
+
+  // A photo pasted or a file dropped onto a square: kept as a copy named by its day and content, imported at once, added to
+  // media.json. The picker then adds it to the square's list through the picks, like any other footage.
+  let uploads = 0;
+  app.post("/api/upload", async (req, res) => {
+    const q = req.query as Record<string, string | undefined>;
+    const ext = extname(q.name ?? "").toLowerCase();
+    const fail = (status: number, error: string) => res.status(status).json({ error });
+    if (!SUPPORTED.has(ext)) return void fail(400, `Photos and videos only (${[...SUPPORTED].join(", ")})`);
+    if (!opts.pastedDir) return void fail(500, "This server has no folder for pasted files");
+    const state = loadState(ws, day());
+    const r = state.resolved.events.find((e) => e.event.id === q.event);
+    if (!r) return void fail(404, "That event is not in this year's list");
+    const on = q.day ?? "";
+    if (!(on >= r.event.date && on <= (r.event.until ?? r.event.date))) return void fail(400, `${on || "That day"} is not one of ${r.event.name}'s days`);
+
+    mkdirSync(opts.pastedDir, { recursive: true });
+    const tmp = join(opts.pastedDir, `.upload-${process.pid}-${++uploads}.tmp`);
+    let created: string | undefined;
+    try {
+      const hash = createHash("sha1");
+      let size = 0;
+      req.on("data", (chunk: Buffer) => (hash.update(chunk), (size += chunk.length)));
+      await pipeline(req, createWriteStream(tmp));
+      if (!size) return void fail(400, "Nothing was sent");
+      const file = join(opts.pastedDir, `${on}-${hash.digest("hex").slice(0, 16)}${ext}`);
+      if (existsSync(file)) rmSync(tmp);
+      else renameSync(tmp, (created = file));
+      const st = statSync(file);
+      const id = idOf(file, st.size, st.mtimeMs);
+      const known = readJson(ws, "media.json", z.array(MediaItem), []);
+      const existing = known.find((m) => m.id === id);
+      if (existing) return void res.json({ media: existing });
+      const config = readJson(ws, "reel.config.json", Config);
+      const trips = readJson(ws, "trips.json", z.array(Trip), []);
+      let item: MediaItem;
+      try {
+        item = await importFile(file, id, st.mtime, config, trips, join(ws.root, "proxies"), on);
+      } catch (err) {
+        rmSync(join(ws.root, "proxies", id), { recursive: true, force: true });
+        throw err;
+      }
+      const latest = readJson(ws, "media.json", z.array(MediaItem), []).filter((m) => m.id !== id);
+      writeJsonAtomic(ws, "media.json", [...latest, item].sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt)));
+      res.json({ media: item });
+    } catch (err) {
+      if (created) rmSync(created, { force: true });
+      fail(400, `Could not read that file: ${(err as Error).message.split("\n")[0]}`);
+    } finally {
+      rmSync(tmp, { force: true });
+    }
+  });
 
   app.get("/api/reel", (_req, res) => {
     const state = loadState(ws, day());

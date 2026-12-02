@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addEvent, hideMedia, moveItem, setCover, setFeature, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addEvent, addItem, hideMedia, moveItem, setCover, setFeature, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
@@ -75,4 +75,10 @@ test("a day edit on an untouched day starts from what that day plays", () => {
 test("hiding a clip takes it out of every day's list too", () => {
   const p = hideMedia(toggleItem(EMPTY_PICKS, suggested, "c", day), "a");
   expect(p.events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["b", "c"]);
+});
+
+test("adding a clip that is already in the list leaves the list as it is", () => {
+  const p = addItem(EMPTY_PICKS, suggested, "c", day);
+  expect(addItem(p, suggested, "c", day).events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["a", "b", "c"]);
+  expect(addItem(EMPTY_PICKS, suggested, "v1").events[e.id].items.map((i) => i.media)).toEqual(["p1", "v1"]);
 });

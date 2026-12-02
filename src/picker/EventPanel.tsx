@@ -1,10 +1,10 @@
 /** One day: its events as tabs, a festival's days as tabs, the footage on offer, and what is picked, in order, with trims. */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { itemsForDay } from "../shared/days";
-import { hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
+import { addItem, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor } from "./candidates";
@@ -23,6 +23,21 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const [other, setOther] = useState<string>();
   const [playing, setPlaying] = useState<string>();
   const [dragging, setDragging] = useState<number>();
+  const [adding, setAdding] = useState({ count: 0, error: "" });
+  const addFiles = useRef<(files: File[]) => void>(undefined);
+  useEffect(() => {
+    // Ctrl+V of a copied photo anywhere in the picker, except while typing in a field.
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
+      const image = [...(e.clipboardData?.items ?? [])].find((i) => i.type.startsWith("image/"))?.getAsFile();
+      if (!image) return;
+      e.preventDefault();
+      addFiles.current?.([image]);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
   const events = cell.eventIds.map((id) => state.resolved.events.find((r) => r.event.id === id)!).filter(Boolean);
   const r = events[Math.min(tab, events.length - 1)];
   if (!r) {
@@ -51,6 +66,19 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const when = r.event.until ? `${r.event.date} to ${r.event.until}` : r.event.date;
   const shown = list.find((i) => i.media === playing) ?? list.find((i) => byId.get(i.media)?.type === "video") ?? list[0];
   const shownMedia = shown && byId.get(shown.media);
+  addFiles.current = async (files) => {
+    setAdding({ count: files.length, error: "" });
+    for (const file of files) {
+      const name = file.name && /\.\w+$/.test(file.name) ? file.name : `pasted.${file.type.split("/")[1] === "jpeg" ? "jpg" : file.type.split("/")[1] || "png"}`;
+      try {
+        const { media } = await api.upload(file, name, r.event.id, today ?? r.event.date);
+        save((p) => addItem(p, r, media.id, at));
+      } catch (err) {
+        setAdding((a) => ({ ...a, error: `${name}: ${(err as Error).message}` }));
+      }
+      setAdding((a) => ({ ...a, count: a.count - 1 }));
+    }
+  };
   const trim = (mediaId: string, a: number, b: number, duration: number) =>
     save((p) => {
       const next = setTrim(review(p, r), r.event.id, mediaId, a, b, duration, at);
@@ -58,7 +86,15 @@ export function EventPanel({ state, cell, api, save }: Props) {
     });
 
   return (
-    <div className="panel">
+    <div
+      className="panel"
+      onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
+      onDrop={(e) => {
+        if (!e.dataTransfer.files.length) return;
+        e.preventDefault();
+        void addFiles.current?.([...e.dataTransfer.files]);
+      }}
+    >
       {events.length > 1 && (
         <div className="tabs">
           {events.map((e, n) => (
@@ -125,7 +161,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
               <div>
                 <div>
                   {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"}
-                  {` · ${m.takenAt.slice(11, 16)}`}
+                  {m.timeSource === "assigned" ? " · added by hand" : ` · ${m.takenAt.slice(11, 16)}`}
                   {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
                   {r.cover === m.id && <span className="muted"> · cover</span>}
                   {isOpening(m.id) && <span style={{ color: "#ffd34d" }}> · opening</span>}
@@ -147,6 +183,12 @@ export function EventPanel({ state, cell, api, save }: Props) {
           );
         })}
       </div>
+
+      <p className="muted">
+        Paste a copied photo (Ctrl+V) or drop files here to add them to {days.length ? dayLabel(today) : "this square"}.
+        {adding.count > 0 && ` Adding ${adding.count} file${adding.count > 1 ? "s" : ""}…`}
+      </p>
+      {adding.error && <p className="notice error" style={{ margin: "0 0 10px" }}>Not added: {adding.error}</p>}
 
       <h3>Footage from {other ? dayLabel(other) : `${widen ? "around " : ""}this event`}</h3>
       <div className="row-controls">

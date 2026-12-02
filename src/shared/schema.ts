@@ -74,7 +74,8 @@ export const MediaItem = z.object({
   folder: z.string(),
   type: z.enum(["photo", "video"]),
   takenAt: z.string(),
-  timeSource: z.enum(["exif", "video-meta", "filename", "file-date"]),
+  /** "assigned": pasted or dropped onto a square without a real time of its own; it belongs to that square's day. */
+  timeSource: z.enum(["exif", "video-meta", "filename", "file-date", "assigned"]),
   width: z.number(),
   height: z.number(),
   rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),

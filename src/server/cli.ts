@@ -5,6 +5,7 @@ import type { Server } from "node:http";
 import { join } from "node:path";
 import { findWorkspace } from "../shared/workspace";
 import { createApp } from "./app";
+import { pastedDir } from "./pasted";
 import { studioCommand, viteBuildCommand } from "./commands";
 import { ENTRY, renderReel } from "./render";
 
@@ -14,7 +15,7 @@ const publicUrl = `http://127.0.0.1:${port}`;
 const ws = findWorkspace(process.cwd());
 
 function start(): Promise<Server> {
-  const server = createApp(ws, { publicUrl, render: renderReel }).listen(port, "127.0.0.1");
+  const server = createApp(ws, { publicUrl, render: renderReel, pastedDir: pastedDir(process.cwd(), ws) }).listen(port, "127.0.0.1");
   return new Promise((resolve, reject) => {
     server.once("listening", () => resolve(server));
     server.once("error", (err: NodeJS.ErrnoException) =>

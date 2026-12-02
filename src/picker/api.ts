@@ -1,6 +1,6 @@
 /** The picker's calls to the local server. */
 import type { State } from "../server/state";
-import type { Picks } from "../shared/schema";
+import type { MediaItem, Picks } from "../shared/schema";
 
 export type RenderStatus = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
 
@@ -17,6 +17,11 @@ export function createApi(base = "") {
       call<State>("/api/picks", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(picks) }),
     startRender: () => call<RenderStatus>("/api/render", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
     renderStatus: () => call<RenderStatus>("/api/render"),
+    /** A pasted or dropped file for one event's day: stored, imported, and returned as media. */
+    upload: (file: Blob, name: string, event: string, day: string) =>
+      call<{ media: MediaItem }>(`/api/upload?${new URLSearchParams({ event, day, name })}`, {
+        method: "POST", headers: { "content-type": "application/octet-stream" }, body: file,
+      }),
     mediaUrl: (id: string, variant: "thumb" | "small" | "large" | "hq" | `poster-${number}`) =>
       `${base}/media/${encodeURIComponent(id)}/${variant}`,
   };

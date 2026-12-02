@@ -33,6 +33,11 @@ export function toggleItem(picks: Picks, r: ResolvedEvent, mediaId: string, at?:
     items.some((i) => i.media === mediaId) ? items.filter((i) => i.media !== mediaId) : [...items, { media: mediaId }]);
 }
 
+/** Adds a clip at the end unless it is already there. */
+export function addItem(picks: Picks, r: ResolvedEvent, mediaId: string, at?: DayRef): Picks {
+  return editList(review(picks, r), r.event.id, at, (items) => (items.some((i) => i.media === mediaId) ? items : [...items, { media: mediaId }]));
+}
+
 export function moveItem(picks: Picks, eventId: string, from: number, to: number, at?: DayRef): Picks {
   return editList(picks, eventId, at, (list) => {
     const items = [...list];

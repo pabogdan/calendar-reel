@@ -1,21 +1,17 @@
 /** Scans the media folders, reads each new file once, makes its proxies, and keeps media.json up to date. */
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
+import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { basename, extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
+import { pastedDay } from "../server/pasted";
 import { Config, MediaItem, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
-import { run } from "./exec";
-import { imageArgs, posterArgs, thumbArgs, videoProxyArgs } from "./ffmpegArgs";
-import { probe } from "./probe";
-import { resolveTakenAt } from "./time";
+import { idOf, importFile, SUPPORTED, timeOf } from "./importFile";
 
 export type IngestReport = { added: number; kept: number; skipped: { path: string; reason: string }[] };
-export type IngestOptions = { concurrency?: number; log?: (line: string) => void; signal?: AbortSignal };
+/** `extraFolders`: read as well as the config's folders; files there named `<day>-<hash>.<ext>` belong to that day. */
+export type IngestOptions = { concurrency?: number; log?: (line: string) => void; signal?: AbortSignal; extraFolders?: string[] };
 
-const SUPPORTED = new Set([".jpg", ".jpeg", ".png", ".heic", ".mp4", ".mov", ".m4v"]);
 const SAVE_EVERY = 5;
-const SIZES = { large: 720, small: 240, photo: 1920, thumb: 256, posters: 3 };
 
 function* walk(dir: string): Generator<string> {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -25,47 +21,9 @@ function* walk(dir: string): Generator<string> {
   }
 }
 
-const idOf = (path: string, size: number, mtimeMs: number) =>
-  createHash("sha1").update(`${path}|${size}|${mtimeMs}`).digest("hex").slice(0, 16);
-
-async function makeItem(path: string, id: string, mtime: Date, config: Config, trips: Trip[], proxies: string): Promise<MediaItem> {
-  const p = await probe(path);
-  const dir = join(proxies, id);
-  mkdirSync(dir, { recursive: true });
-  const rel = (name: string) => `${id}/${name}`;
-  const files: MediaItem["files"] = { thumb: rel("thumb.jpg"), posters: [] };
-  // Proxies already on disk (from an earlier run) are reused: only what is missing is made.
-  const make = async (name: string, args: string[]) => {
-    if (!existsSync(join(dir, name))) await run("ffmpeg", args);
-  };
-  if (p.type === "video") {
-    const duration = p.duration ?? 1;
-    await make("large.mp4", videoProxyArgs(path, join(dir, "large.mp4"), SIZES.large));
-    await make("small.mp4", videoProxyArgs(path, join(dir, "small.mp4"), SIZES.small));
-    await make("thumb.jpg", thumbArgs(join(dir, "small.mp4"), join(dir, "thumb.jpg"), SIZES.thumb, 0, Math.min(1, duration / 2)));
-    await make("poster-1.jpg", posterArgs(join(dir, "small.mp4"), join(dir, "poster-%d.jpg"), SIZES.posters, duration));
-    Object.assign(files, { large: rel("large.mp4"), small: rel("small.mp4") });
-    files.posters = readdirSync(dir).filter((f) => f.startsWith("poster-")).sort().map(rel);
-  } else {
-    await make("large.jpg", imageArgs(path, join(dir, "large.jpg"), SIZES.photo, p.rotation));
-    await make("thumb.jpg", thumbArgs(path, join(dir, "thumb.jpg"), SIZES.thumb, p.rotation));
-    files.large = rel("large.jpg");
-  }
-  const raw = { exif: p.exif, videoCreationTime: p.videoCreationTime, mtime: mtime.toISOString() };
-  return MediaItem.parse({
-    id, path, folder: basename(dirname(path)), type: p.type, ...timeOf(path, raw, config, trips), raw,
-    width: p.width, height: p.height, rotation: p.rotation, duration: p.duration, files,
-  });
-}
-
-function timeOf(path: string, raw: NonNullable<MediaItem["raw"]>, config: Config, trips: Trip[]) {
-  return resolveTakenAt({ exif: raw.exif, videoCreationTime: raw.videoCreationTime, fileName: basename(path), fileMtime: new Date(raw.mtime) },
-    config.timezone, trips);
-}
-
 /** A kept item with its capture time worked out again, in case the time zone or trips changed. */
 function refreshed(m: MediaItem, config: Config, trips: Trip[]): MediaItem {
-  return m.raw ? { ...m, ...timeOf(m.path, m.raw, config, trips) } : m;
+  return m.raw && m.timeSource !== "assigned" ? { ...m, ...timeOf(m.path, m.raw, config, trips) } : m;
 }
 
 export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promise<IngestReport> {
@@ -76,9 +34,10 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
   const proxies = join(ws.root, "proxies");
   const report: IngestReport = { added: 0, kept: 0, skipped: [] };
   const items: MediaItem[] = [];
-  const todo: { path: string; id: string; mtime: Date }[] = [];
+  const todo: { path: string; id: string; mtime: Date; assign?: string }[] = [];
+  const extra = new Set(opts.extraFolders ?? []);
 
-  for (const folder of config.media) {
+  for (const folder of [...config.media, ...extra]) {
     if (!existsSync(folder)) {
       // An unplugged disk or a renamed drive: keep what was read before, so nothing is made again when it is back.
       const inside = (path: string) => { const rel = relative(folder, path); return !!rel && !rel.startsWith("..") && !isAbsolute(rel); };
@@ -102,7 +61,7 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
       if (known && existsSync(join(proxies, known.files.thumb))) {
         items.push(refreshed(known, config, trips));
         report.kept++;
-      } else todo.push({ path, id, mtime: st.mtime });
+      } else todo.push({ path, id, mtime: st.mtime, assign: extra.has(folder) ? pastedDay(basename(path)) : undefined });
     }
   }
 
@@ -114,7 +73,7 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
     while (next < todo.length && !opts.signal?.aborted) {
       const job = todo[next++];
       try {
-        items.push(await makeItem(job.path, job.id, job.mtime, config, trips, proxies));
+        items.push(await importFile(job.path, job.id, job.mtime, config, trips, proxies, job.assign));
         report.added++;
         if (++sinceSave >= SAVE_EVERY) {
           save();
