@@ -13,6 +13,7 @@ import { probe } from "../ingest/probe";
 import { BedItem, Config, EMPTY_PICKS, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { scanBed } from "./bedScan";
+import { buildStoryboard } from "../shared/storyboard";
 import { loadState, reelData, type State } from "./state";
 
 export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
@@ -146,8 +147,11 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     const item = o && state.media.find((m) => m.id === o.media);
     if (!o || !item || item.type !== "video") return undefined;
     const length = item.duration ?? o.out ?? 4;
+    // Only the seconds the opening and pull-back show are copied, not a whole long clip.
+    const sb = buildStoryboard(state.resolved, state.cells, state.config);
+    const shown = sb.shots.filter((s) => s.type === "opening" || s.type === "pullback").reduce((n, s) => n + s.frames, 0) / sb.fps;
     const start = Math.max(0, Math.round(((o.in ?? 0) - HQ_MARGIN) * 10) / 10);
-    const end = Math.min(length, Math.round(((o.out ?? length) + HQ_MARGIN) * 10) / 10);
+    const end = Math.min(length, Math.round((Math.min(o.out ?? length, (o.in ?? 0) + shown) + HQ_MARGIN) * 10) / 10);
     return { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}` };
   };
   const prepare = (state: State): Promise<boolean> => {

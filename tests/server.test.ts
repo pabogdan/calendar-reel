@@ -212,3 +212,23 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening's full-
     srv.close();
   }
 }, 60_000);
+
+test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("an untrimmed opening clip gets a full-size copy of only the seconds the opening shows", async () => {
+  const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-long-"));
+  const clip = join(hqRoot, "clip.mp4");
+  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=20", "-pix_fmt", "yuv420p", clip]);
+  const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 20, files: { small: "v/small.mp4", thumb: "v/thumb.jpg", posters: [] } });
+  writeFileSync(join(hqRoot, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(hqRoot, "events.json"), JSON.stringify([{ date: "2026-03-13", name: "Alpha", kind: "concert" }]));
+  writeFileSync(join(hqRoot, "media.json"), JSON.stringify([video]));
+  writeFileSync(join(hqRoot, "picks.json"), JSON.stringify({ opening: { media: video.id }, events: {}, hidden: [], added: [] }));
+  const srv = createApp({ root: hqRoot }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  try {
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    expect((await (await fetch(`${url}/api/reel`)).json()).media[video.id].hq).toBe(`http://x/media/${video.id}/hq-0.0-5.0`);   // 2 s opening + 2.5 s pull-back + 0.5 s margin
+  } finally {
+    srv.close();
+  }
+}, 60_000);
