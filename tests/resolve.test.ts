@@ -64,19 +64,19 @@ test("one explicit feature switches automatic featuring off", () => {
 test("the default opening is the longest video among featured events", () => {
   const longer = media("2026-03-13T22:00:00+01:00", { type: "video", duration: 30 });
   const r = setup([a], [photoA, videoA, longer]);
-  expect(r.opening).toEqual({ media: longer.id, eventId: a.id });
+  expect(r.opening).toEqual({ media: longer.id, eventId: a.id, date: a.date });
 });
 
 test("an opening clip removed from its event's squares still belongs to that event's night", () => {
   const afterMidnight = media("2026-03-14T00:30:00+01:00", { type: "video", duration: 5 });
   const r = setup([a], [photoA, afterMidnight], { opening: { media: afterMidnight.id }, events: { [a.id]: { items: [{ media: photoA.id }] } } });
-  expect(r.opening).toEqual({ media: afterMidnight.id, eventId: a.id });
+  expect(r.opening).toEqual({ media: afterMidnight.id, eventId: a.id, date: a.date });
 });
 
 test("an opening clip from a day without an event is replaced by the default, with a warning", () => {
   const stray = media("2026-08-01T20:00:00+02:00", { type: "video", duration: 9 });
   const r = setup([a], [photoA, videoA, stray], { opening: { media: stray.id } });
-  expect(r.opening).toEqual({ media: videoA.id, eventId: a.id });
+  expect(r.opening).toEqual({ media: videoA.id, eventId: a.id, date: a.date });
   expect(r.warnings.some((w) => w.includes(stray.id))).toBe(true);
 });
 
@@ -86,4 +86,32 @@ test("events after `until` and in other years are left out; added events join in
   const added = ev("2026-02-01", "Added");
   const r = setup([a, late, old], [], { added: [added] }, { until: "2026-12-01" });
   expect(r.events.map((e) => e.event.name)).toEqual(["Added", "Alpha"]);
+});
+
+const fest = ev("2026-06-17", "Fest", { until: "2026-06-19" });
+const festA = media("2026-06-17T20:00:00+02:00");
+const festB = media("2026-06-18T20:00:00+02:00");
+
+test("old picks without days resolve exactly as before", () => {
+  const r = setup([a], [photoA, videoA], { events: { [a.id]: { items: [{ media: videoA.id }], cover: photoA.id, feature: true } } });
+  expect(r.events[0]).toEqual({ event: a, items: [{ media: videoA.id }], cover: photoA.id, feature: true, reviewed: true, days: {} });
+});
+
+test("a day list keeps only usable media and only dates inside the event", () => {
+  const r = setup([fest], [festA, festB], {
+    events: { [fest.id]: { items: [{ media: festA.id }], days: { "2026-06-18": [{ media: festB.id }, { media: "gone" }], "2026-06-25": [{ media: festA.id }] } } },
+  });
+  expect(r.events[0].days).toEqual({ "2026-06-18": [{ media: festB.id }] });
+  expect(r.warnings.filter((w) => w.includes("gone"))).toHaveLength(1);
+  expect(r.warnings.filter((w) => w.includes("2026-06-25"))).toHaveLength(1);
+});
+
+test("the opening found in a day list carries that day; one in the main list carries the event's first day", () => {
+  const inDay = setup([fest], [festA, festB], {
+    events: { [fest.id]: { items: [{ media: festA.id }], days: { "2026-06-18": [{ media: festB.id }] } } },
+    opening: { media: festB.id },
+  });
+  expect(inDay.opening).toMatchObject({ media: festB.id, eventId: fest.id, date: "2026-06-18" });
+  const inItems = setup([fest], [festA, festB], { events: { [fest.id]: { items: [{ media: festA.id }] } }, opening: { media: festA.id } });
+  expect(inItems.opening).toMatchObject({ media: festA.id, date: "2026-06-17" });
 });

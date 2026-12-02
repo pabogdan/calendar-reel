@@ -16,31 +16,39 @@ function edit(picks: Picks, id: string, change: (e: EventPicks) => EventPicks): 
   return withEvent(picks, id, change(current));
 }
 
-export function toggleItem(picks: Picks, r: ResolvedEvent, mediaId: string): Picks {
-  return edit(review(picks, r), r.event.id, (e) => ({
-    ...e,
-    items: e.items.some((i) => i.media === mediaId) ? e.items.filter((i) => i.media !== mediaId) : [...e.items, { media: mediaId }],
-  }));
+/** One day of a multi-day event, with what its square plays now: the first edit to that day starts from `plays`. */
+export type DayRef = { day: string; plays: ItemRef[] };
+
+/** Changes the event's main list, or with `at` that day's own list. */
+function editList(picks: Picks, id: string, at: DayRef | undefined, change: (items: ItemRef[]) => ItemRef[]): Picks {
+  if (!at) return edit(picks, id, (e) => ({ ...e, items: change(e.items) }));
+  return edit(picks, id, (e) => {
+    const list = e.days?.[at.day] ?? at.plays.map((i) => ({ ...i }));
+    return { ...e, days: { ...e.days, [at.day]: change(list) } };
+  });
 }
 
-export function moveItem(picks: Picks, eventId: string, from: number, to: number): Picks {
-  return edit(picks, eventId, (e) => {
-    const items = [...e.items];
+export function toggleItem(picks: Picks, r: ResolvedEvent, mediaId: string, at?: DayRef): Picks {
+  return editList(review(picks, r), r.event.id, at, (items) =>
+    items.some((i) => i.media === mediaId) ? items.filter((i) => i.media !== mediaId) : [...items, { media: mediaId }]);
+}
+
+export function moveItem(picks: Picks, eventId: string, from: number, to: number, at?: DayRef): Picks {
+  return editList(picks, eventId, at, (list) => {
+    const items = [...list];
     const [moved] = items.splice(from, 1);
     items.splice(to, 0, moved);
-    return { ...e, items };
+    return items;
   });
 }
 
 const MIN_LENGTH = 0.5;
 
-export function setTrim(picks: Picks, eventId: string, mediaId: string, inS: number, outS: number, duration: number): Picks {
+export function setTrim(picks: Picks, eventId: string, mediaId: string, inS: number, outS: number, duration: number, at?: DayRef): Picks {
   const out = Math.min(Math.max(outS, MIN_LENGTH), duration);
   const start = Math.max(0, Math.min(inS, out - MIN_LENGTH));
-  return edit(picks, eventId, (e) => ({
-    ...e,
-    items: e.items.map((i): ItemRef => (i.media === mediaId ? { media: mediaId, in: Number(start.toFixed(2)), out: Number(out.toFixed(2)) } : i)),
-  }));
+  return editList(picks, eventId, at, (items) =>
+    items.map((i): ItemRef => (i.media === mediaId ? { media: mediaId, in: Number(start.toFixed(2)), out: Number(out.toFixed(2)) } : i)));
 }
 
 export function setCover(picks: Picks, r: ResolvedEvent, mediaId: string): Picks {
@@ -60,7 +68,12 @@ export function hideMedia(picks: Picks, mediaId: string): Picks {
   const events = Object.fromEntries(
     Object.entries(picks.events).map(([id, e]) => [
       id,
-      { ...e, items: e.items.filter((i) => i.media !== mediaId), ...(e.cover === mediaId ? { cover: undefined } : {}) },
+      {
+        ...e,
+        items: e.items.filter((i) => i.media !== mediaId),
+        ...(e.days ? { days: Object.fromEntries(Object.entries(e.days).map(([d, list]) => [d, list.filter((i) => i.media !== mediaId)])) } : {}),
+        ...(e.cover === mediaId ? { cover: undefined } : {}),
+      },
     ]),
   );
   const next = { ...picks, events, hidden: picks.hidden.includes(mediaId) ? picks.hidden : [...picks.hidden, mediaId] };

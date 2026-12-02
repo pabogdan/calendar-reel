@@ -37,6 +37,12 @@
       .trim video { width: 100%; max-height: 220px; background: #000; border-radius: 6px; }
       .trim .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
       .trim input[type=range] { flex: 1; }
+      .player { margin: 10px 0; }
+      .player video, .player > img { width: 100%; max-height: 420px; object-fit: contain; background: #000; border-radius: 6px; display: block; }
+      .item { cursor: pointer; }
+      .item.playing { outline: 2px solid var(--accent); }
+      .item .path { color: var(--muted); font-size: 12px; word-break: break-all; margin-top: 2px; }
+      .row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
       .notice { background: #3a2f12; border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; margin: 0 16px; }
       .error { background: #3a1414; border-color: #c44; }
       label.check { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; }

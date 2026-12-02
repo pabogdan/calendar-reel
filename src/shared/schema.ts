@@ -107,6 +107,8 @@ export const EventPicks = z.object({
   items: z.array(ItemRef),
   cover: z.string().optional(),
   feature: z.boolean().optional(),
+  /** A multi-day event's own list per day (YYYY-MM-DD). A day without one plays what was filmed that day. */
+  days: z.record(isoDate, z.array(ItemRef)).optional(),
 });
 export type EventPicks = z.infer<typeof EventPicks>;
 

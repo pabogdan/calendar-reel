@@ -24,8 +24,7 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
   const f = (s: number) => Math.round(s * fps);
   const rows = Math.max(...cells.map((c) => c.row)) + 1;
   const cellOfDate = new Map(cells.map((c) => [c.date, c]));
-  const openingEvent = resolved.opening && resolved.events.find((r) => r.event.id === resolved.opening!.eventId);
-  const openingCell = openingEvent ? cellOfDate.get(openingEvent.event.date) : undefined;
+  const openingCell = resolved.opening ? cellOfDate.get(resolved.opening.date) : undefined;
   const hasOpening = !!resolved.opening;
 
   const fixed = (hasOpening ? f(SECONDS.opening) + f(SECONDS.pullback) : 0) + f(SECONDS.fade) + f(SECONDS.strip);

@@ -5,8 +5,8 @@ import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
 
 const e = ev("2026-03-13", "Alpha");
-const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false };
-const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true });
+const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false, days: {} };
+const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true, days: p.events[e.id].days ?? {} });
 
 test("the first edit of an unreviewed event keeps its other suggestions", () => {
   const p = toggleItem(EMPTY_PICKS, suggested, "v1");
@@ -48,4 +48,31 @@ test("hiding removes the media everywhere, including the opening", () => {
 test("an event made from unmatched footage is added once", () => {
   const extra = ev("2026-08-12", "Night out");
   expect(addEvent(addEvent(EMPTY_PICKS, extra), extra).added).toEqual([extra]);
+});
+
+const day = { day: "2026-06-18", plays: [{ media: "a" }, { media: "b" }] };
+
+test("the first edit to a day copies what it plays, then changes it", () => {
+  const p = toggleItem(EMPTY_PICKS, suggested, "c", day);
+  expect(p.events[e.id].days).toEqual({ "2026-06-18": [{ media: "a" }, { media: "b" }, { media: "c" }] });
+  expect(p.events[e.id].items).toEqual([{ media: "p1" }, { media: "v1" }]);
+});
+
+test("moving and trimming act on the chosen day only", () => {
+  let p = toggleItem(EMPTY_PICKS, suggested, "c", day);
+  p = moveItem(p, e.id, 2, 0, day);
+  expect(p.events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["c", "a", "b"]);
+  p = setTrim(p, e.id, "a", 1, 2, 5, day);
+  expect(p.events[e.id].days!["2026-06-18"][1]).toEqual({ media: "a", in: 1, out: 2 });
+  expect(p.events[e.id].items).toEqual([{ media: "p1" }, { media: "v1" }]);
+});
+
+test("a day edit on an untouched day starts from what that day plays", () => {
+  const p = moveItem(toggleItem(EMPTY_PICKS, suggested, "x9"), e.id, 1, 0, day);
+  expect(p.events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["b", "a"]);
+});
+
+test("hiding a clip takes it out of every day's list too", () => {
+  const p = hideMedia(toggleItem(EMPTY_PICKS, suggested, "c", day), "a");
+  expect(p.events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["b", "c"]);
 });

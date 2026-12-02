@@ -1,8 +1,10 @@
-/** One day: its events as tabs, the footage on offer, and what is picked, in order, with trims. */
+/** One day: its events as tabs, a festival's days as tabs, the footage on offer, and what is picked, in order, with trims. */
 import { useState } from "react";
 import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
-import { hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem } from "../shared/picksOps";
+import { eachDay, nightDate } from "../shared/dates";
+import { itemsForDay } from "../shared/days";
+import { hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor } from "./candidates";
@@ -10,9 +12,16 @@ import { Trimmer } from "./Trimmer";
 
 type Props = { state: State; cell: GridCell; api: Api; save: (change: (p: Picks) => Picks) => void };
 
+/** "Wed 17 Jun" */
+export const dayLabel = (date: string) =>
+  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
+
 export function EventPanel({ state, cell, api, save }: Props) {
   const [tab, setTab] = useState(0);
+  const [day, setDay] = useState(cell.date);
   const [widen, setWiden] = useState(false);
+  const [other, setOther] = useState<string>();
+  const [playing, setPlaying] = useState<string>();
   const [dragging, setDragging] = useState<number>();
   const events = cell.eventIds.map((id) => state.resolved.events.find((r) => r.event.id === id)!).filter(Boolean);
   const r = events[Math.min(tab, events.length - 1)];
@@ -27,10 +36,26 @@ export function EventPanel({ state, cell, api, save }: Props) {
 
   const byId = new Map(state.media.map((m) => [m.id, m]));
   const hidden = new Set(state.picks.hidden);
-  const candidates = candidatesFor(r.event, state.media, state.config.nightEndsAt, widen).filter((m) => !hidden.has(m.id));
-  const order = new Map(r.items.map((i, n) => [i.media, n + 1]));
+  const dayOf = (id: string) => {
+    const m = byId.get(id);
+    return m && nightDate(m.takenAt, state.config.nightEndsAt);
+  };
+  const days = r.event.until ? eachDay(r.event.date, r.event.until) : [];
+  const today = days.includes(day) ? day : days[0];
+  const list = days.length ? itemsForDay(r, today, dayOf) : r.items;
+  const at: DayRef | undefined = days.length ? { day: today, plays: list } : undefined;
+  const candidates = (other ? candidatesFor(r.event, state.media, state.config.nightEndsAt, false, other)
+    : candidatesFor(r.event, state.media, state.config.nightEndsAt, widen)).filter((m) => !hidden.has(m.id));
+  const order = new Map(list.map((i, n) => [i.media, n + 1]));
   const isOpening = (id: string) => state.resolved.opening?.media === id;
   const when = r.event.until ? `${r.event.date} to ${r.event.until}` : r.event.date;
+  const shown = list.find((i) => i.media === playing) ?? list.find((i) => byId.get(i.media)?.type === "video") ?? list[0];
+  const shownMedia = shown && byId.get(shown.media);
+  const trim = (mediaId: string, a: number, b: number, duration: number) =>
+    save((p) => {
+      const next = setTrim(review(p, r), r.event.id, mediaId, a, b, duration, at);
+      return isOpening(mediaId) ? setOpening(next, { media: mediaId, in: a, out: b }) : next;
+    });
 
   return (
     <div className="panel">
@@ -47,72 +72,101 @@ export function EventPanel({ state, cell, api, save }: Props) {
         {r.event.venue ? ` · ${r.event.venue}` : ""}
         {r.reviewed ? "" : " · suggested footage, not reviewed yet"}
       </p>
+      {days.length > 0 && (
+        <div className="tabs">
+          {days.map((d) => (
+            <button key={d} className={d === today ? "day on" : "day"} onClick={() => (setDay(d), setPlaying(undefined))}>
+              {dayLabel(d)}{r.days[d] ? " •" : ""}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="check">
         <input type="checkbox" checked={r.feature} onChange={(e) => save((p) => setFeature(p, r, e.target.checked))} />
         Show its name in the fly-over
       </label>
-      <label className="check">
-        <input type="checkbox" checked={widen} onChange={(e) => setWiden(e.target.checked)} />
-        Show a day either side
-      </label>
       {!r.reviewed && r.items.length > 0 && <button onClick={() => save((p) => review(p, r))}>Keep these suggestions</button>}
 
-      <h3>In this square, in order</h3>
-      {r.items.length === 0 && <p className="muted">Nothing yet: the square shows the event's colour. Click footage below to add it.</p>}
+      {shown && shownMedia && (
+        <div className="player">
+          {shownMedia.type === "video" && shownMedia.duration ? (
+            <Trimmer
+              key={shownMedia.id}
+              src={api.mediaUrl(shownMedia.id, "large")}
+              duration={shownMedia.duration}
+              value={[shown.in ?? 0, shown.out ?? shownMedia.duration]}
+              onChange={([a, b]) => trim(shownMedia.id, a, b, shownMedia.duration!)}
+            />
+          ) : (
+            <img src={api.mediaUrl(shownMedia.id, "large")} alt="" />
+          )}
+        </div>
+      )}
+
+      <h3>{days.length ? `${dayLabel(today)} plays, in order` : "In this square, in order"}</h3>
+      {list.length === 0 && <p className="muted">Nothing yet: the square shows the event's colour. Click footage below to add it.</p>}
       <div className="picked-list">
-        {r.items.map((item, n) => {
+        {list.map((item, n) => {
           const m = byId.get(item.media);
           if (!m) return null;
+          const elsewhere = days.length ? dayOf(m.id) !== today : !(dayOf(m.id)! >= r.event.date && dayOf(m.id)! <= (r.event.until ?? r.event.date));
           return (
             <div
               key={item.media}
-              className={`item${dragging === n ? " dragging" : ""}`}
+              className={`item${dragging === n ? " dragging" : ""}${shown?.media === m.id ? " playing" : ""}`}
               draggable
+              onClick={() => setPlaying(m.id)}
               onDragStart={() => setDragging(n)}
               onDragEnd={() => setDragging(undefined)}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={() => dragging !== undefined && dragging !== n && save((p) => moveItem(review(p, r), r.event.id, dragging, n))}
+              onDrop={() => dragging !== undefined && dragging !== n && save((p) => moveItem(review(p, r), r.event.id, dragging, n, at))}
             >
               <img src={api.mediaUrl(m.id, "thumb")} alt="" />
               <div>
                 <div>
-                  {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"} · {m.takenAt.slice(11, 16)}
+                  {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"}
+                  {` · ${m.takenAt.slice(11, 16)}`}
+                  {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
                   {r.cover === m.id && <span className="muted"> · cover</span>}
                   {isOpening(m.id) && <span style={{ color: "#ffd34d" }}> · opening</span>}
                   {m.timeSource === "file-date" && <span style={{ color: "#e0a030" }}> · date from file</span>}
+                  {elsewhere && <span style={{ color: "#e0a030" }}> · filmed on another day</span>}
                 </div>
-                <div className="actions">
+                <div className="path">{m.path}</div>
+                <div className="actions" onClick={(e) => e.stopPropagation()}>
                   <button onClick={() => save((p) => setCover(p, r, m.id))}>Cover</button>
                   <button onClick={() => save((p) => setOpening(p, isOpening(m.id) ? undefined : { media: m.id, in: item.in, out: item.out }))}>
                     {isOpening(m.id) ? "Not the opening" : "Use as opening"}
                   </button>
-                  <button onClick={() => save((p) => toggleItem(p, r, m.id))}>Remove</button>
+                  <button onClick={() => save((p) => toggleItem(p, r, m.id, at))}>Remove</button>
                   <button onClick={() => save((p) => hideMedia(p, m.id))} title="Leave it out of the reel everywhere">Hide</button>
+                  <button onClick={() => void navigator.clipboard?.writeText(m.path)}>Copy path</button>
                 </div>
-                {m.type === "video" && m.duration && (
-                  <Trimmer
-                    src={api.mediaUrl(m.id, "small")}
-                    duration={m.duration}
-                    value={[item.in ?? 0, item.out ?? m.duration]}
-                    onChange={([a, b]) =>
-                      save((p) => {
-                        const next = setTrim(review(p, r), r.event.id, m.id, a, b, m.duration!);
-                        return isOpening(m.id) ? setOpening(next, { media: m.id, in: a, out: b }) : next;
-                      })
-                    }
-                  />
-                )}
               </div>
             </div>
           );
         })}
       </div>
 
-      <h3>Footage from {widen ? "around " : ""}this event</h3>
-      {candidates.length === 0 && <p className="muted">No footage found for these days.</p>}
+      <h3>Footage from {other ? dayLabel(other) : `${widen ? "around " : ""}this event`}</h3>
+      <div className="row-controls">
+        {!other && (
+          <label className="check">
+            <input type="checkbox" checked={widen} onChange={(e) => setWiden(e.target.checked)} />
+            Show a day either side
+          </label>
+        )}
+        <label className="check">
+          Another day
+          <input type="date" min={`${state.config.year}-01-01`} max={`${state.config.year}-12-31`} value={other ?? ""}
+            onChange={(e) => setOther(e.target.value || undefined)} />
+        </label>
+        {other && <button onClick={() => setOther(undefined)}>Back to this event</button>}
+      </div>
+      {candidates.length === 0 && <p className="muted">No footage found for {other ? "that day" : "these days"}.</p>}
       <div className="thumbs">
         {candidates.map((m) => (
-          <div key={m.id} className={`thumb${order.has(m.id) ? " picked" : ""}`} onClick={() => save((p) => toggleItem(p, r, m.id))}
+          <div key={m.id} className={`thumb${order.has(m.id) ? " picked" : ""}`} onClick={() => save((p) => toggleItem(p, r, m.id, at))}
             title={`${m.path}\n${m.takenAt}`}>
             <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
             <span className="badge">{m.type === "video" ? `▶ ${m.duration?.toFixed(0)}s` : m.takenAt.slice(11, 16)}</span>

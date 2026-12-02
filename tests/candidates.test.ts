@@ -16,3 +16,8 @@ test("candidates are the footage from the event's nights, in time order", () => 
 test("widening adds a day either side", () => {
   expect(candidatesFor(fest, all, 6, true).map((m) => m.id)).toEqual([before.id, during.id, lastNight.id]);
 });
+
+test("a chosen day shows that night's footage only", () => {
+  expect(candidatesFor(fest, all, 6, false, "2026-06-17").map((m) => m.id)).toEqual([before.id]);
+  expect(candidatesFor(fest, all, 6, true, "2026-06-20").map((m) => m.id)).toEqual([lastNight.id]);
+});

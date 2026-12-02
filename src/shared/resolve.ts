@@ -3,8 +3,10 @@ import { nightDate } from "./dates";
 import type { MatchResult } from "./match";
 import type { Config, Event, ItemRef, MediaItem, Picks } from "./schema";
 
-export type ResolvedEvent = { event: Event; items: ItemRef[]; cover?: string; feature: boolean; reviewed: boolean };
-export type Resolved = { events: ResolvedEvent[]; opening?: ItemRef & { eventId: string }; warnings: string[] };
+/** `days`: a multi-day event's own lists per day, usable media only, only for dates inside the event. */
+export type ResolvedEvent = { event: Event; items: ItemRef[]; cover?: string; feature: boolean; reviewed: boolean; days: Record<string, ItemRef[]> };
+/** `date`: the square the opening plays in: the day whose list holds the clip, else the event's first day. */
+export type Resolved = { events: ResolvedEvent[]; opening?: ItemRef & { eventId: string; date: string }; warnings: string[] };
 
 const AUTO_FEATURES = 8;
 
@@ -24,17 +26,23 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
   const resolved: ResolvedEvent[] = all.map((event) => {
     const own = picks.events[event.id];
     if (own) {
-      const items = own.items.filter((i) => {
+      const keep = (list: ItemRef[]) => list.filter((i) => {
         if (usable(i.media)) return true;
         warnings.push(`${event.name}: ${hidden.has(i.media) ? "hidden" : "missing"} media ${i.media} left out`);
         return false;
       });
+      const items = keep(own.items);
+      const days: Record<string, ItemRef[]> = {};
+      for (const [day, list] of Object.entries(own.days ?? {})) {
+        if (day >= event.date && day <= (event.until ?? event.date)) days[day] = keep(list);
+        else warnings.push(`${event.name}: footage chosen for ${day}, which is not one of its days, left out`);
+      }
       const cover = own.cover && usable(own.cover) ? own.cover : items[0]?.media;
-      return { event, items, cover, feature: !!own.feature, reviewed: true };
+      return { event, items, cover, feature: !!own.feature, reviewed: true, days };
     }
     const items = (matched.byEvent[event.id] ?? []).filter(usable).map((media) => ({ media }));
     const cover = items.find((i) => byId.get(i.media)?.type === "photo")?.media ?? items[0]?.media;
-    return { event, items, cover, feature: false, reviewed: false };
+    return { event, items, cover, feature: false, reviewed: false, days: {} };
   });
 
   if (!resolved.some((r) => r.feature)) {
@@ -51,9 +59,11 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
     if (usable(id)) {
       // The event whose square shows the clip, else the event whose nights it was filmed on.
       const night = nightDate(byId.get(id)!.takenAt, config.nightEndsAt);
-      const owner = resolved.find((r) => r.items.some((i) => i.media === id))
+      const holds = (list: ItemRef[]) => list.some((i) => i.media === id);
+      const owner = resolved.find((r) => holds(r.items) || Object.values(r.days).some(holds))
         ?? resolved.find((r) => r.event.date <= night && night <= (r.event.until ?? r.event.date));
-      if (owner) opening = { ...picks.opening, eventId: owner.event.id };
+      const day = owner && !holds(owner.items) ? Object.keys(owner.days).sort().find((d) => holds(owner.days[d])) : undefined;
+      if (owner) opening = { ...picks.opening, eventId: owner.event.id, date: day ?? owner.event.date };
       else warnings.push(`The opening clip ${id} was filmed on a day without an event; the default opening is used`);
     } else warnings.push(`The opening clip ${id} is ${hidden.has(id) ? "hidden" : "missing"}`);
   }
@@ -63,7 +73,7 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       .flatMap((r) => r.items.map((i) => ({ i, r, m: byId.get(i.media)! })))
       .filter(({ m }) => m.type === "video")
       .sort((x, y) => (y.m.duration ?? 0) - (x.m.duration ?? 0))[0];
-    if (longest) opening = { ...longest.i, eventId: longest.r.event.id };
+    if (longest) opening = { ...longest.i, eventId: longest.r.event.id, date: longest.r.event.date };
   }
   return { events: resolved, opening, warnings };
 }
