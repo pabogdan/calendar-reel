@@ -94,7 +94,7 @@ const festB = media("2026-06-18T20:00:00+02:00");
 
 test("old picks without days resolve exactly as before", () => {
   const r = setup([a], [photoA, videoA], { events: { [a.id]: { items: [{ media: videoA.id }], cover: photoA.id, feature: true } } });
-  expect(r.events[0]).toEqual({ event: a, items: [{ media: videoA.id }], cover: photoA.id, feature: true, reviewed: true, days: {} });
+  expect(r.events[0]).toEqual({ event: a, items: [{ media: videoA.id }], cover: photoA.id, feature: true, reviewed: true, days: {}, named: "own" });
 });
 
 test("a day list keeps only usable media and only dates inside the event", () => {
@@ -114,4 +114,31 @@ test("the opening found in a day list carries that day; one in the main list car
   expect(inDay.opening).toMatchObject({ media: festB.id, eventId: fest.id, date: "2026-06-18" });
   const inItems = setup([fest], [festA, festB], { events: { [fest.id]: { items: [{ media: festA.id }] } }, opening: { media: festA.id } });
   expect(inItems.opening).toMatchObject({ media: festA.id, date: "2026-06-17" });
+});
+
+const show = ev("2026-05-02", "Show", { kind: "comedy" });
+const gig = ev("2026-05-09", "Gig");   // a concert
+const photoShow = media("2026-05-02T20:00:00+02:00");
+const photoGig = media("2026-05-09T20:00:00+02:00");
+const named = (picks: Partial<Picks>) => setup([show, gig], [photoShow, photoGig], picks).events.map((e) => [e.event.name, e.feature, e.named]);
+
+test("with names set to concerts, concerts are named and others are not", () => {
+  expect(named({ names: { kinds: ["concert"] } })).toEqual([["Show", false, "no"], ["Gig", true, "kind"]]);
+});
+
+test("an event's own tick wins over the kind rule both ways", () => {
+  expect(named({ names: { kinds: ["concert"] }, events: { [show.id]: { items: [], feature: true }, [gig.id]: { items: [], feature: false } } }))
+    .toEqual([["Show", true, "own"], ["Gig", false, "own"]]);
+});
+
+test("with names set, nothing is named automatically", () => {
+  expect(named({ names: { kinds: ["festival"] } })).toEqual([["Show", false, "no"], ["Gig", false, "no"]]);
+});
+
+test("without names, the events with the most footage are still named automatically", () => {
+  expect(named({})).toEqual([["Show", true, "auto"], ["Gig", true, "auto"]]);
+});
+
+test("names for all kinds names every event", () => {
+  expect(named({ names: { kinds: "all" } }).map(([, f, n]) => [f, n])).toEqual([[true, "kind"], [true, "kind"]]);
 });

@@ -118,6 +118,8 @@ export const Picks = z.object({
   events: z.record(EventPicks).default({}),
   hidden: z.array(z.string()).default([]),
   added: z.array(Event).default([]),
+  /** Which kinds of event are named in the fly-over; an event's own `feature` still wins. Unset: one by one, as before. */
+  names: z.object({ kinds: z.union([z.literal("all"), z.array(z.string())]) }).optional(),
 });
 export type Picks = z.infer<typeof Picks>;
 

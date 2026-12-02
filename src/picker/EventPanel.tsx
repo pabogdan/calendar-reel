@@ -4,7 +4,7 @@ import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { itemsForDay } from "../shared/days";
-import { addItem, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
+import { addItem, followNames, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor } from "./candidates";
@@ -121,6 +121,10 @@ export function EventPanel({ state, cell, api, save }: Props) {
         <input type="checkbox" checked={r.feature} onChange={(e) => save((p) => setFeature(p, r, e.target.checked))} />
         Show its name in the fly-over
       </label>
+      {r.named === "own" && state.picks.names && (
+        <button onClick={() => save((p) => followNames(p, r))} title="Name it or not by its kind, like the other events">Follow the kinds</button>
+      )}
+      {r.named === "kind" && <span className="muted">named for being a {r.event.kind}</span>}
       {!r.reviewed && r.items.length > 0 && <button onClick={() => save((p) => review(p, r))}>Keep these suggestions</button>}
 
       {shown && shownMedia && (

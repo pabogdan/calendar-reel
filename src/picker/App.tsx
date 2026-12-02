@@ -5,6 +5,7 @@ import type { Picks } from "../shared/schema";
 import { Grid } from "../ui/Grid";
 import { createApi, type RenderStatus } from "./api";
 import { EventPanel } from "./EventPanel";
+import { NamesBar } from "./NamesBar";
 import { createSaver } from "./saver";
 import { UnmatchedTray } from "./UnmatchedTray";
 
@@ -60,6 +61,7 @@ export function App() {
       {render.state === "failed" && <p className="notice error">Render failed: {render.error}</p>}
       {error && <p className="notice error">{error}</p>}
       {state.warnings.length > 0 && <p className="notice">{state.warnings.join(" · ")}</p>}
+      <NamesBar state={state} save={save} />
       <div className="layout">
         <div className="gridpane">
           <Grid

@@ -4,7 +4,11 @@ import type { MatchResult } from "./match";
 import type { Config, Event, ItemRef, MediaItem, Picks } from "./schema";
 
 /** `days`: a multi-day event's own lists per day, usable media only, only for dates inside the event. */
-export type ResolvedEvent = { event: Event; items: ItemRef[]; cover?: string; feature: boolean; reviewed: boolean; days: Record<string, ItemRef[]> };
+/** `named`: why `feature` is what it is: the event's own tick, the kinds chosen for names, the automatic choice, or none. */
+export type ResolvedEvent = {
+  event: Event; items: ItemRef[]; cover?: string; feature: boolean; reviewed: boolean; days: Record<string, ItemRef[]>;
+  named: "own" | "kind" | "auto" | "no";
+};
 /** `date`: the square the opening plays in: the day whose list holds the clip, else the event's first day. */
 export type Resolved = { events: ResolvedEvent[]; opening?: ItemRef & { eventId: string; date: string }; warnings: string[] };
 
@@ -23,6 +27,12 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
   const known = new Set(all.map((e) => e.id));
   for (const id of Object.keys(picks.events)) if (!known.has(id)) warnings.push(`Picks name an event that is not in this year's list: ${id}`);
 
+  const kinds = picks.names?.kinds;
+  const naming = (event: Event, own: boolean | undefined): Pick<ResolvedEvent, "feature" | "named"> =>
+    own !== undefined && (kinds || own) ? { feature: own, named: "own" }
+      : kinds ? { feature: kinds === "all" || kinds.includes(event.kind), named: kinds === "all" || kinds.includes(event.kind) ? "kind" : "no" }
+      : { feature: false, named: "no" };
+
   const resolved: ResolvedEvent[] = all.map((event) => {
     const own = picks.events[event.id];
     if (own) {
@@ -38,19 +48,19 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
         else warnings.push(`${event.name}: footage chosen for ${day}, which is not one of its days, left out`);
       }
       const cover = own.cover && usable(own.cover) ? own.cover : items[0]?.media;
-      return { event, items, cover, feature: !!own.feature, reviewed: true, days };
+      return { event, items, cover, ...naming(event, own.feature), reviewed: true, days };
     }
     const items = (matched.byEvent[event.id] ?? []).filter(usable).map((media) => ({ media }));
     const cover = items.find((i) => byId.get(i.media)?.type === "photo")?.media ?? items[0]?.media;
-    return { event, items, cover, feature: false, reviewed: false, days: {} };
+    return { event, items, cover, ...naming(event, undefined), reviewed: false, days: {} };
   });
 
-  if (!resolved.some((r) => r.feature)) {
+  if (!kinds && !resolved.some((r) => r.feature)) {
     [...resolved]
       .filter((r) => r.items.length)
       .sort((x, y) => y.items.length - x.items.length || x.event.date.localeCompare(y.event.date))
       .slice(0, AUTO_FEATURES)
-      .forEach((r) => (r.feature = true));
+      .forEach((r) => Object.assign(r, { feature: true, named: "auto" }));
   }
 
   let opening: Resolved["opening"];

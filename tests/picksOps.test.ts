@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
-import { addEvent, addItem, hideMedia, moveItem, setCover, setFeature, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addEvent, addItem, followNames, hideMedia, moveItem, setCover, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
 
 const e = ev("2026-03-13", "Alpha");
-const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false, days: {} };
-const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true, days: p.events[e.id].days ?? {} });
+const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false, days: {}, named: "auto" };
+const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true, days: p.events[e.id].days ?? {}, named: "own" });
 
 test("the first edit of an unreviewed event keeps its other suggestions", () => {
   const p = toggleItem(EMPTY_PICKS, suggested, "v1");
@@ -81,4 +81,15 @@ test("adding a clip that is already in the list leaves the list as it is", () =>
   const p = addItem(EMPTY_PICKS, suggested, "c", day);
   expect(addItem(p, suggested, "c", day).events[e.id].days!["2026-06-18"].map((i) => i.media)).toEqual(["a", "b", "c"]);
   expect(addItem(EMPTY_PICKS, suggested, "v1").events[e.id].items.map((i) => i.media)).toEqual(["p1", "v1"]);
+});
+
+test("following the kinds again removes only the event's own tick", () => {
+  const p = setFeature(EMPTY_PICKS, suggested, false);
+  expect(followNames(p, suggested).events[e.id]).toEqual({ items: [{ media: "p1" }, { media: "v1" }], cover: "p1" });
+});
+
+test("names can be set to kinds and cleared again", () => {
+  const p = setNames(EMPTY_PICKS, { kinds: ["concert"] });
+  expect(p.names).toEqual({ kinds: ["concert"] });
+  expect("names" in setNames(p, undefined)).toBe(false);
 });

@@ -4,7 +4,7 @@ import { closingText, yearStats } from "../src/shared/stats";
 import { config, ev } from "./helpers";
 
 const resolved = (events: ReturnType<typeof ev>[]): Resolved => ({
-  events: events.map((event) => ({ event, items: [], feature: false, reviewed: false, days: {} })),
+  events: events.map((event) => ({ event, items: [], feature: false, reviewed: false, days: {}, named: "no" })),
   warnings: [],
 });
 

@@ -64,6 +64,19 @@ export function setFeature(picks: Picks, r: ResolvedEvent, on: boolean): Picks {
   return edit(review(picks, r), r.event.id, (e) => ({ ...e, feature: on }));
 }
 
+/** The event follows the kinds chosen for names again. */
+export function followNames(picks: Picks, r: ResolvedEvent): Picks {
+  const current = picks.events[r.event.id];
+  if (!current || current.feature === undefined) return picks;
+  const { feature: _, ...rest } = current;
+  return withEvent(picks, r.event.id, rest);
+}
+
+export function setNames(picks: Picks, names: Picks["names"] | undefined): Picks {
+  const { names: _, ...rest } = picks;
+  return names ? { ...rest, names } : rest;
+}
+
 export function setOpening(picks: Picks, ref: ItemRef | undefined): Picks {
   const { opening: _, ...rest } = picks;
   return ref ? { ...rest, opening: ref } : rest;
