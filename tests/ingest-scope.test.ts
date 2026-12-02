@@ -1,0 +1,51 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { beforeAll, describe, expect, test } from "vitest";
+import { runIngest } from "../src/ingest/run";
+import { walkMedia } from "../src/ingest/walk";
+import { MediaItem } from "../src/shared/schema";
+
+test("folders holding a .reelignore file are skipped with everything under them, and so are the folders named to skip", () => {
+  const top = mkdtempSync(join(tmpdir(), "reel-walk-"));
+  for (const d of ["Trips/2026", "Trips/2026/Day one", "Old/Deep", "Work"]) mkdirSync(join(top, d), { recursive: true });
+  for (const f of ["Trips/2026/a.jpg", "Trips/2026/Day one/b.jpg", "Old/c.jpg", "Old/Deep/d.jpg", "Work/e.jpg", "f.jpg"]) writeFileSync(join(top, f), "x");
+  writeFileSync(join(top, "Old", ".reelignore"), "");
+  const found = [...walkMedia(top, [join(top, "WORK")])].map((p) => p.slice(top.length + 1).replace(/\\/g, "/")).sort();
+  expect(found).toEqual(["Trips/2026/Day one/b.jpg", "Trips/2026/a.jpg", "f.jpg"]);
+});
+
+const hasFfmpeg = spawnSync("ffmpeg", ["-version"]).status === 0;
+const still = (file: string) => spawnSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=red:s=32x32", "-frames:v", "1", file]);
+
+describe.skipIf(!hasFfmpeg)("importing a whole photo library", () => {
+  const library = mkdtempSync(join(tmpdir(), "reel-library-"));
+  const ws = { root: join(library, "Reel") };
+  const saved = () => MediaItem.array().parse(JSON.parse(readFileSync(join(ws.root, "media.json"), "utf8")));
+
+  beforeAll(() => {
+    mkdirSync(join(library, "Trips"), { recursive: true });
+    mkdirSync(join(ws.root, "out"), { recursive: true });
+    still(join(library, "Trips", "20260412_101500.png"));
+    still(join(library, "Trips", "20230301_090000.png"));
+    still(join(ws.root, "out", "20260601_120000.png"));   // the workspace's own files are never footage
+    writeFileSync(join(ws.root, "reel.config.json"), JSON.stringify({ media: [library], timezone: "Europe/Amsterdam", year: 2026 }));
+  }, 60_000);
+
+  test("only the reel's year gets copies; the workspace inside the library is skipped", async () => {
+    const report = await runIngest(ws);
+    expect(saved().map((m) => m.path)).toEqual([join(library, "Trips", "20260412_101500.png")]);
+    expect(report.added).toBe(1);
+    expect(report.otherYear).toBe(1);
+    expect(readdirSync(join(ws.root, "proxies"))).toHaveLength(1);
+  }, 60_000);
+
+  test("files from other years are remembered, so the next run does not read them again", async () => {
+    const elsewhere = JSON.parse(readFileSync(join(ws.root, "elsewhere.json"), "utf8")) as Record<string, number>;
+    expect(Object.values(elsewhere)).toEqual([2023]);
+    const again = await runIngest(ws);
+    expect(again).toMatchObject({ added: 0, kept: 1, otherYear: 1 });
+    expect(existsSync(join(ws.root, "elsewhere.json"))).toBe(true);
+  }, 60_000);
+});

@@ -2,26 +2,19 @@
  * Stills for the footage bed: one image per photo or video in the owner's bed folders, listed in bed.json. Files already
  * imported reuse their thumbnail; others get a still of their own under proxies/bed-<id>/. Only new files are read.
  */
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { run } from "../ingest/exec";
 import { thumbArgs } from "../ingest/ffmpegArgs";
 import { idOf, SUPPORTED, timeOf } from "../ingest/importFile";
 import { probe } from "../ingest/probe";
+import { walkMedia } from "../ingest/walk";
 import { nightDate } from "../shared/dates";
 import { BedItem, Config, MediaItem, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 
 export type BedScan = { items: BedItem[]; missing: string[] };
-
-function* walk(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(path);
-    else if (entry.isFile()) yield path;
-  }
-}
 
 export const inside = (folder: string, path: string) => {
   const rel = relative(folder, path);
@@ -48,7 +41,7 @@ export async function scanBed(ws: Workspace, folders: string[], opts: { signal?:
       items.push(...[...previous.values()].filter((b) => inside(folder, b.path)));
       continue;
     }
-    for (const path of walk(folder)) {
+    for (const path of walkMedia(folder, [ws.root])) {
       if (opts.signal?.aborted) break;
       if (!SUPPORTED.has(extname(path).toLowerCase())) continue;
       const known = imported.get(path);

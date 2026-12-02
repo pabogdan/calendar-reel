@@ -1,25 +1,19 @@
 /** Scans the media folders, reads each new file once, makes its proxies, and keeps media.json up to date. */
-import { existsSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, rmSync, statSync } from "node:fs";
 import { basename, extname, isAbsolute, join, relative } from "node:path";
 import { z } from "zod";
 import { pastedDay } from "../server/pasted";
 import { Config, MediaItem, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
-import { idOf, importFile, SUPPORTED, timeOf } from "./importFile";
+import { idOf, importFile, OtherYear, SUPPORTED, timeOf } from "./importFile";
+import { walkMedia } from "./walk";
 
-export type IngestReport = { added: number; kept: number; skipped: { path: string; reason: string }[] };
+/** `otherYear`: files taken in another year than the reel's, read once and remembered in elsewhere.json, never copied. */
+export type IngestReport = { added: number; kept: number; otherYear: number; skipped: { path: string; reason: string }[] };
 /** `extraFolders`: read as well as the config's folders; files there named `<day>-<hash>.<ext>` belong to that day. */
 export type IngestOptions = { concurrency?: number; log?: (line: string) => void; signal?: AbortSignal; extraFolders?: string[] };
 
 const SAVE_EVERY = 5;
-
-function* walk(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) yield* walk(path);
-    else if (entry.isFile()) yield path;
-  }
-}
 
 /** A kept item with its capture time worked out again, in case the time zone or trips changed. */
 function refreshed(m: MediaItem, config: Config, trips: Trip[]): MediaItem {
@@ -32,7 +26,9 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
   const trips = readJson(ws, "trips.json", z.array(Trip), []);
   const previous = new Map(readJson(ws, "media.json", z.array(MediaItem), []).map((m) => [m.id, m]));
   const proxies = join(ws.root, "proxies");
-  const report: IngestReport = { added: 0, kept: 0, skipped: [] };
+  const report: IngestReport = { added: 0, kept: 0, otherYear: 0, skipped: [] };
+  // Files from other years, by id (path, size, date): read once, then passed over while the reel's year is not theirs.
+  const elsewhere = readJson(ws, "elsewhere.json", z.record(z.number()), {});
   const items: MediaItem[] = [];
   const todo: { path: string; id: string; mtime: Date; assign?: string }[] = [];
   const extra = new Set(opts.extraFolders ?? []);
@@ -50,7 +46,7 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
       report.skipped.push({ path: folder, reason: "folder not found" });
       continue;
     }
-    for (const path of walk(folder)) {
+    for (const path of walkMedia(folder, [ws.root])) {
       if (!SUPPORTED.has(extname(path).toLowerCase())) {
         report.skipped.push({ path, reason: "unsupported type" });
         continue;
@@ -58,6 +54,10 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
       const st = statSync(path);
       const id = idOf(path, st.size, st.mtimeMs);
       const known = previous.get(id);
+      if (!known && elsewhere[id] !== undefined && elsewhere[id] !== config.year) {
+        report.otherYear++;
+        continue;
+      }
       if (known && existsSync(join(proxies, known.files.thumb))) {
         items.push(refreshed(known, config, trips));
         report.kept++;
@@ -65,8 +65,10 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
     }
   }
 
-  const save = () =>
+  const save = () => {
     writeJsonAtomic(ws, "media.json", [...items].sort((a, b) => Date.parse(a.takenAt) - Date.parse(b.takenAt)));
+    writeJsonAtomic(ws, "elsewhere.json", elsewhere);
+  };
   let sinceSave = 0;
   let next = 0;
   const worker = async () => {
@@ -82,6 +84,12 @@ export async function runIngest(ws: Workspace, opts: IngestOptions = {}): Promis
         log(`added ${job.path}`);
       } catch (err) {
         rmSync(join(proxies, job.id), { recursive: true, force: true });
+        if (err instanceof OtherYear) {
+          elsewhere[job.id] = err.year;
+          report.otherYear++;
+          if (++sinceSave >= SAVE_EVERY * 20) (save(), (sinceSave = 0));
+          continue;
+        }
         const reason = /\.heic$/i.test(job.path)
           ? "HEIC not readable by this ffmpeg; export it as JPEG"
           : (err as Error).message.split("\n")[0];

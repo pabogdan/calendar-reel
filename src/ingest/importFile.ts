@@ -7,7 +7,15 @@ import { Config, MediaItem, Trip } from "../shared/schema";
 import { run } from "./exec";
 import { imageArgs, posterArgs, thumbArgs, videoProxyArgs } from "./ffmpegArgs";
 import { probe } from "./probe";
+import { nightDate } from "../shared/dates";
 import { resolveTakenAt } from "./time";
+
+/** A file taken in another year than the reel's: it gets no copies. */
+export class OtherYear extends Error {
+  constructor(readonly year: number) {
+    super(`taken in ${year}`);
+  }
+}
 
 export const SUPPORTED = new Set([".jpg", ".jpeg", ".png", ".heic", ".mp4", ".mov", ".m4v"]);
 const SIZES = { large: 720, small: 240, photo: 1920, thumb: 256, posters: 3 };
@@ -21,6 +29,10 @@ export const idOf = (path: string, size: number, mtimeMs: number) =>
  */
 export async function importFile(path: string, id: string, mtime: Date, config: Config, trips: Trip[], proxies: string, assign?: string): Promise<MediaItem> {
   const p = await probe(path);
+  const raw = { exif: p.exif, videoCreationTime: p.videoCreationTime, mtime: mtime.toISOString() };
+  const time = placed(timeOf(path, raw, config, trips), config, assign);
+  const year = Number(nightDate(time.takenAt, config.nightEndsAt).slice(0, 4));
+  if (year !== config.year) throw new OtherYear(year);   // read, but no copies made
   const dir = join(proxies, id);
   mkdirSync(dir, { recursive: true });
   const rel = (name: string) => `${id}/${name}`;
@@ -42,9 +54,8 @@ export async function importFile(path: string, id: string, mtime: Date, config: 
     await make("thumb.jpg", thumbArgs(path, join(dir, "thumb.jpg"), SIZES.thumb, p.rotation));
     files.large = rel("large.jpg");
   }
-  const raw = { exif: p.exif, videoCreationTime: p.videoCreationTime, mtime: mtime.toISOString() };
   return MediaItem.parse({
-    id, path, folder: basename(dirname(path)), type: p.type, ...placed(timeOf(path, raw, config, trips), config, assign), raw,
+    id, path, folder: basename(dirname(path)), type: p.type, ...time, raw,
     width: p.width, height: p.height, rotation: p.rotation, duration: p.duration, files,
   });
 }
