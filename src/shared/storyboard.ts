@@ -9,14 +9,15 @@ import type { Config } from "./schema";
 export type Camera = { row: number; col: number; rowsVisible: number; tilt: number };
 export type ShotType = "opening" | "pullback" | "flyover" | "fade" | "strip";
 export type Shot = { type: ShotType; start: number; frames: number; keys: { frame: number; camera: Camera }[] };
-export type Caption = { start: number; frames: number; text: string };
+/** An event name on screen from `start` (absolute frame) for `frames`, beside its week `row`, on one side of the screen. */
+export type Caption = { start: number; frames: number; text: string; row: number; side: "left" | "right" };
 export type Storyboard = { fps: number; totalFrames: number; rows: number; shots: Shot[]; captions: Caption[] };
 
 export const TILT = 65;
 export const FLY_ROWS = 9;          // rows in view at the focus while flying: all seven columns fit the width
 export const FLY_START_ROW = 3.5;     // the focus starts a few weeks in, so January fills the near part of the screen
 export const OPEN_ROWS = 0.55;        // the opening square is a little taller than the screen, so it fills it
-const SECONDS = { opening: 2, pullback: 2.5, fade: 0.5, strip: 4, hold: 0.8, minFlyover: 15 };
+const SECONDS = { opening: 2, pullback: 2.5, fade: 0.5, strip: 4, minFlyover: 15, captionLead: 3.7, captionClear: 0.4, captionMin: 1 };
 
 export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: Config): Storyboard {
   const fps = config.output.fps;
@@ -51,38 +52,40 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
     if (type === "pullback") return { type, start, frames, keys: [{ frame: 0, camera: openCam }, { frame: frames, camera: flyStart }] };
     if (type === "fade") return { type, start, frames, keys: still(flyEnd, frames) };
     if (type === "strip") return { type, start, frames, keys: still(stripCam, frames) };
-    return { type, start, frames, keys: flyoverKeys(resolved, cellOfDate, rows, frames, f(SECONDS.hold), flyStart, start, config.captions ? captions : null) };
+    if (config.captions) captions.push(...flyoverCaptions(resolved, cellOfDate, rows, frames, start, f));
+    return { type, start, frames, keys: [{ frame: 0, camera: flyStart }, { frame: frames, camera: flyEnd }] };
   });
   return { fps, totalFrames: total, rows, shots, captions };
 }
 
-/** Constant speed from the start row to the last week, holding over the row of each featured event. */
-function flyoverKeys(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows: number, frames: number, hold: number,
-  base: Camera, shotStart: number, captions: Caption[] | null): Shot["keys"] {
-  const stops = new Map<number, string>();
+/**
+ * The camera flies at constant speed, so each featured event's week is passed at a known frame. Its name comes up
+ * captionLead before that and is gone captionClear before; a name that would be on screen under captionMin is dropped.
+ * Side: Monday to Wednesday left, Friday to Sunday right, Thursdays alternate; a name on screen together with the
+ * previous one never takes the same side.
+ */
+function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows: number, frames: number,
+  shotStart: number, f: (s: number) => number): Caption[] {
+  const stops = new Map<number, { name: string; col: number }>();
   for (const r of resolved.events.filter((r) => r.feature)) {
     const cell = cellOfDate.get(r.event.date);
-    if (cell && !stops.has(cell.row)) stops.set(cell.row, r.event.name);
+    if (cell && !stops.has(cell.row)) stops.set(cell.row, { name: r.event.name, col: cell.col });
   }
-  const rowsSorted = [...stops.keys()].sort((a, b) => a - b);
-  const holdFrames = rowsSorted.length ? Math.min(hold, Math.floor((frames * 0.5) / rowsSorted.length)) : 0;
-  const moving = frames - holdFrames * rowsSorted.length;
   const end = rows - 0.5;
-  const keys: Shot["keys"] = [{ frame: 0, camera: base }];
-  let held = 0;
-  for (const row of rowsSorted) {
-    // An event in the first weeks is held at the start: it is already close to the camera there.
-    const at = Math.max(base.row, row + 0.5);
-    const arrive = Math.round((moving * (at - base.row)) / (end - base.row)) + held;
-    const camera = { ...base, row: at };
-    if (arrive > keys.at(-1)!.frame) keys.push({ frame: arrive, camera });
-    keys.push({ frame: arrive + holdFrames, camera });
-    captions?.push({ start: shotStart + arrive, frames: holdFrames, text: stops.get(row)! });
-    held += holdFrames;
+  const out: Caption[] = [];
+  for (const row of [...stops.keys()].sort((a, b) => a - b)) {
+    const at = Math.max(FLY_START_ROW, row + 0.5);
+    const pass = shotStart + Math.round((frames * (at - FLY_START_ROW)) / (end - FLY_START_ROW));
+    const start = Math.max(shotStart, pass - f(SECONDS.captionLead));
+    const stop = pass - f(SECONDS.captionClear);
+    if (stop - start < f(SECONDS.captionMin)) continue;
+    const { name, col } = stops.get(row)!;
+    let side: Caption["side"] = col < 3 || (col === 3 && out.length % 2 === 0) ? "left" : "right";
+    const prev = out.at(-1);
+    if (prev && start < prev.start + prev.frames && prev.side === side) side = side === "left" ? "right" : "left";
+    out.push({ start, frames: stop - start, text: name, row, side });
   }
-  if (keys.at(-1)!.frame < frames) keys.push({ frame: frames, camera: { ...base, row: end } });
-  else keys.at(-1)!.frame = frames;
-  return keys;
+  return out;
 }
 
 /** Moves every shot boundary after the first to the nearest beat, keeping them in order. */

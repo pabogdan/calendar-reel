@@ -45,13 +45,40 @@ test("the flyover runs over every week", () => {
   expect(fly.keys.every((k) => k.camera.tilt === 65)).toBe(true);
 });
 
-test("each featured event gets a 24-frame hold and a caption", () => {
-  const sb = board(3);
-  const fly = sb.shots[2];
-  const holds = fly.keys.slice(1).filter((k, i) => k.camera.row === fly.keys[i].camera.row);
-  expect(holds).toHaveLength(3);
-  expect(sb.captions.map((c) => c.text)).toEqual(["E0", "E1", "E2"]);
-  expect(sb.captions.every((c) => c.frames === 24)).toBe(true);
+test("the camera never stops: the flyover is one constant move", () => {
+  const fly = board(3).shots[2];
+  expect(fly.keys).toHaveLength(2);
+  expect(fly.keys[1]).toMatchObject({ frame: fly.frames, camera: { row: 52.5 } });
+});
+
+test("a name comes up 3.7 s before its week passes and is gone 0.4 s before", () => {
+  // 15 March 2026 is a Sunday in row 10: the camera passes row 10.5 at 135 + round(780 * 7 / 49) = 246
+  const c = board(3).captions.find((c) => c.text === "E2")!;
+  expect(c).toMatchObject({ start: 246 - 111, row: 10 });
+  expect(c.start + c.frames).toBe(246 - 12);
+});
+
+test("a name in the first weeks is dropped rather than flashed", () => {
+  // E0 (15 January) is passed at the very start; E1 (15 February, row 6) still gets 36 frames
+  const caps = board(3).captions;
+  expect(caps.map((c) => c.text)).toEqual(["E1", "E2"]);
+  expect(caps[0]).toMatchObject({ start: 135, frames: 36 });
+});
+
+test("names sit on their weekday's side, and a name on screen with the previous one takes the other side", () => {
+  // E1 and E2 are both Sundays (right) and overlap in time, so E2 moves left
+  expect(board(3).captions.map((c) => c.side)).toEqual(["right", "left"]);
+});
+
+test("Monday to Wednesday sit left, Friday to Sunday right, Thursdays alternate", () => {
+  const picked = [ev("2026-03-02", "Mon"), ev("2026-06-04", "Thu"), ev("2026-09-05", "Sat")];
+  const resolved: Resolved = {
+    events: picked.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true })),
+    warnings: [],
+  };
+  const c = config();
+  const sb = buildStoryboard(resolved, buildCells(2026, resolved, [], c, "2026-12-01"), c);
+  expect(sb.captions.map((x) => [x.text, x.side])).toEqual([["Mon", "left"], ["Thu", "right"], ["Sat", "right"]]);
 });
 
 test("captions can be switched off", () => {
