@@ -5,8 +5,8 @@ import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
 
 const e = ev("2026-03-13", "Alpha");
-const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false, days: {}, named: "auto" };
-const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true, days: p.events[e.id].days ?? {}, named: "own" });
+const suggested: ResolvedEvent = { event: e, items: [{ media: "p1" }, { media: "v1" }], cover: "p1", feature: true, reviewed: false, days: {}, named: "auto", covers: {} };
+const reviewed = (p: Picks): ResolvedEvent => ({ event: e, ...p.events[e.id], feature: !!p.events[e.id].feature, reviewed: true, days: p.events[e.id].days ?? {}, named: "own", covers: {} });
 
 test("the first edit of an unreviewed event keeps its other suggestions", () => {
   const p = toggleItem(EMPTY_PICKS, suggested, "v1");
@@ -103,4 +103,10 @@ test("quick edits to names and bed folders build on each other instead of undoin
   p = shuffleBed(p, 42);
   expect(p.bed).toEqual({ folders: ["/a", "/b"], seed: 42 });
   expect(removeBedFolder(removeBedFolder(p, "/a"), "/b").bed).toEqual({ folders: [], seed: 42 });
+});
+
+test("with a day, Cover chooses that day's picture and leaves the event's cover alone", () => {
+  const p = setCover(EMPTY_PICKS, suggested, "b", "2026-06-18");
+  expect(p.events[e.id].covers).toEqual({ "2026-06-18": "b" });
+  expect(p.events[e.id].cover).toBe("p1");
 });

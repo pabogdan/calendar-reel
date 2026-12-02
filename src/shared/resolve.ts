@@ -8,6 +8,8 @@ import type { Config, Event, ItemRef, MediaItem, Picks } from "./schema";
 export type ResolvedEvent = {
   event: Event; items: ItemRef[]; cover?: string; feature: boolean; reviewed: boolean; days: Record<string, ItemRef[]>;
   named: "own" | "kind" | "auto" | "no";
+  /** A multi-day event's chosen picture per day, usable media only. */
+  covers: Record<string, string>;
 };
 /** `date`: the square the opening plays in: the day whose list holds the clip, else the event's first day. */
 export type Resolved = { events: ResolvedEvent[]; opening?: ItemRef & { eventId: string; date: string }; warnings: string[] };
@@ -48,11 +50,13 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
         else warnings.push(`${event.name}: footage chosen for ${day}, which is not one of its days, left out`);
       }
       const cover = own.cover && usable(own.cover) ? own.cover : items[0]?.media;
-      return { event, items, cover, ...naming(event, own.feature), reviewed: true, days };
+      const covers = Object.fromEntries(Object.entries(own.covers ?? {})
+        .filter(([day, id]) => usable(id) && day >= event.date && day <= (event.until ?? event.date)));
+      return { event, items, cover, ...naming(event, own.feature), reviewed: true, days, covers };
     }
     const items = (matched.byEvent[event.id] ?? []).filter(usable).map((media) => ({ media }));
     const cover = items.find((i) => byId.get(i.media)?.type === "photo")?.media ?? items[0]?.media;
-    return { event, items, cover, ...naming(event, undefined), reviewed: false, days: {} };
+    return { event, items, cover, ...naming(event, undefined), reviewed: false, days: {}, covers: {} };
   });
 
   if (!kinds && !resolved.some((r) => r.feature)) {

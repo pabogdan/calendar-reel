@@ -2,6 +2,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { State } from "../server/state";
 import type { Picks } from "../shared/schema";
+import { nightDate } from "../shared/dates";
+import { coverForDay } from "../shared/days";
 import { Grid } from "../ui/Grid";
 import { createApi, type RenderStatus } from "./api";
 import { Background, type BedStatus } from "./Background";
@@ -53,6 +55,11 @@ export function App() {
   const save = (change: (p: Picks) => Picks) => void saver.current.edit(change);
 
   const byEvent = useMemo(() => new Map(state?.resolved.events.map((r) => [r.event.id, r]) ?? []), [state]);
+  const mediaById = useMemo(() => new Map(state?.media.map((m) => [m.id, m]) ?? []), [state]);
+  const dayOf = (id: string) => {
+    const m = mediaById.get(id);
+    return m && state && nightDate(m.takenAt, state.config.nightEndsAt);
+  };
   if (!state) return <p style={{ padding: 16 }}>{error ?? "Loading..."}</p>;
 
   const cell = state.cells.find((c) => c.date === selected);
@@ -90,9 +97,10 @@ export function App() {
             renderSquare={(c) => {
               const r = c.eventIds.map((id) => byEvent.get(id)).find(Boolean);
               if (!r) return null;
+              const cover = coverForDay(r, c.date, dayOf, (id) => mediaById.get(id)?.type === "photo");
               return (
                 <div style={{ width: "100%", height: "100%", position: "relative", opacity: r.reviewed || !r.items.length ? 1 : 0.55 }}>
-                  {r.cover && <img src={api.mediaUrl(r.cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+                  {cover && <img src={api.mediaUrl(cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
                   {r.feature && <span style={{ position: "absolute", right: 2, bottom: 2, width: 7, height: 7, borderRadius: 4, background: "#fff" }} />}
                   {r.event.id === openingEvent && <span style={{ position: "absolute", left: 1, top: -3, fontSize: 13, color: "#ffd34d" }}>★</span>}
                 </div>

@@ -94,7 +94,7 @@ const festB = media("2026-06-18T20:00:00+02:00");
 
 test("old picks without days resolve exactly as before", () => {
   const r = setup([a], [photoA, videoA], { events: { [a.id]: { items: [{ media: videoA.id }], cover: photoA.id, feature: true } } });
-  expect(r.events[0]).toEqual({ event: a, items: [{ media: videoA.id }], cover: photoA.id, feature: true, reviewed: true, days: {}, named: "own" });
+  expect(r.events[0]).toEqual({ event: a, items: [{ media: videoA.id }], cover: photoA.id, feature: true, reviewed: true, days: {}, named: "own", covers: {} });
 });
 
 test("a day list keeps only usable media and only dates inside the event", () => {
@@ -146,4 +146,11 @@ test("names for all kinds names every event", () => {
 test("an opening clip in the main list starts from the day it was filmed, where its square plays it", () => {
   const r = setup([fest], [festA, festB], { events: { [fest.id]: { items: [{ media: festA.id }, { media: festB.id }] } }, opening: { media: festB.id } });
   expect(r.opening).toMatchObject({ media: festB.id, date: "2026-06-18" });
+});
+
+test("a festival day's chosen cover is kept only when usable and on one of its days", () => {
+  const r = setup([fest], [festA, festB], {
+    events: { [fest.id]: { items: [{ media: festA.id }], covers: { "2026-06-18": festB.id, "2026-06-19": "gone", "2026-07-01": festA.id } } },
+  });
+  expect(r.events[0].covers).toEqual({ "2026-06-18": festB.id });
 });

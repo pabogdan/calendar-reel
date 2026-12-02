@@ -17,8 +17,8 @@ const state = {
   picks: EMPTY_PICKS,
   resolved: {
     events: [
-      { event: fest, items: [{ media: clip.id }], feature: false, reviewed: true, days: {}, named: "no" },
-      { event: solo, items: [], feature: false, reviewed: true, days: {}, named: "no" },
+      { event: fest, items: [{ media: clip.id }], feature: false, reviewed: true, days: {}, named: "no", covers: {} },
+      { event: solo, items: [], feature: false, reviewed: true, days: {}, named: "no", covers: {} },
     ],
     warnings: [],
   },

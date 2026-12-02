@@ -1,9 +1,9 @@
 /** In and out points for a clip: two sliders, plus buttons that take the video's current position. */
 import { useEffect, useRef, useState } from "react";
 
-type Props = { src: string; duration: number; value: [number, number]; onChange: (v: [number, number]) => void };
+type Props = { src: string; poster?: string; duration: number; value: [number, number]; onChange: (v: [number, number]) => void };
 
-export function Trimmer({ src, duration, value, onChange }: Props) {
+export function Trimmer({ src, poster, duration, value, onChange }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value[0], value[1]]);
@@ -19,6 +19,7 @@ export function Trimmer({ src, duration, value, onChange }: Props) {
       <video
         ref={video}
         src={src}
+        poster={poster}
         controls
         muted
         preload="metadata"

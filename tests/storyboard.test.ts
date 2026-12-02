@@ -9,7 +9,7 @@ const events = Array.from({ length: 12 }, (_, i) => ev(`2026-${String(i + 1).pad
 function board(nFeatured: number, opening = true, over = {}, openingDate?: string) {
   const resolved: Resolved = {
     events: events.concat(nFeatured > 12 ? Array.from({ length: nFeatured - 12 }, (_, i) => ev(`2026-12-${String((i % 28) + 1).padStart(2, "0")}`, `X${i}`)) : [])
-      .map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: i < nFeatured, reviewed: true, days: {}, named: i < nFeatured ? "own" : "no" })),
+      .map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: i < nFeatured, reviewed: true, days: {}, named: i < nFeatured ? "own" : "no", covers: {} })),
     opening: opening ? { media: "m3", eventId: events[3].id, date: openingDate ?? events[3].date } : undefined,
     warnings: [],
   };
@@ -73,7 +73,7 @@ test("names sit on their weekday's side, and a name on screen with the previous 
 test("Monday to Wednesday sit left, Friday to Sunday right, Thursdays alternate", () => {
   const picked = [ev("2026-03-02", "Mon"), ev("2026-06-04", "Thu"), ev("2026-09-05", "Sat")];
   const resolved: Resolved = {
-    events: picked.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true, days: {}, named: "own" })),
+    events: picked.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true, days: {}, named: "own", covers: {} })),
     warnings: [],
   };
   const c = config();
@@ -113,7 +113,7 @@ test("at 120 bpm with the first beat at 0.1 s every later shot starts on a beat"
 test("however many names come close together, two on the same side are never on screen at once", () => {
   const sundays = ["2026-05-03", "2026-05-10", "2026-05-17", "2026-05-24", "2026-05-31"].map((d, i) => ev(d, `S${i}`));
   const resolved: Resolved = {
-    events: sundays.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true, days: {}, named: "own" })),
+    events: sundays.map((event, i) => ({ event, items: [{ media: `m${i}` }], feature: true, reviewed: true, days: {}, named: "own", covers: {} })),
     warnings: [],
   };
   const c = config();

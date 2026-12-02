@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
-import { itemsForDay } from "../shared/days";
+import { coverForDay, itemsForDay } from "../shared/days";
 import { addItem, followNames, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
@@ -134,6 +134,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
             <Trimmer
               key={shownMedia.id}
               src={api.mediaUrl(shownMedia.id, "large")}
+              poster={api.mediaUrl(shownMedia.id, "thumb")}
               duration={shownMedia.duration}
               value={[shown.in ?? 0, shown.out ?? shownMedia.duration]}
               onChange={([a, b]) => trim(shownMedia.id, a, b, shownMedia.duration!)}
@@ -168,14 +169,15 @@ export function EventPanel({ state, cell, api, save }: Props) {
                   {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"}
                   {m.timeSource === "assigned" ? " · added by hand" : ` · ${m.takenAt.slice(11, 16)}`}
                   {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
-                  {r.cover === m.id && <span className="muted"> · cover</span>}
+                  {(days.length ? coverForDay(r, today, dayOf, (id) => byId.get(id)?.type === "photo") : r.cover) === m.id && <span className="muted"> · cover</span>}
                   {isOpening(m.id) && <span style={{ color: "#ffd34d" }}> · opening</span>}
                   {m.timeSource === "file-date" && <span style={{ color: "#e0a030" }}> · date from file</span>}
                   {elsewhere && <span style={{ color: "#e0a030" }}> · filmed on another day</span>}
                 </div>
                 <div className="path">{m.path}</div>
                 <div className="actions" onClick={(e) => e.stopPropagation()}>
-                  <button onClick={() => save((p) => setCover(p, r, m.id))}>Cover</button>
+                  <button onClick={() => save((p) => setCover(p, r, m.id, days.length ? today : undefined))}
+                    title={days.length ? `The picture for ${dayLabel(today)} in the grid` : "The picture for this square in the grid"}>Cover</button>
                   <button onClick={() => save((p) => setOpening(p, isOpening(m.id) ? undefined : { media: m.id, in: item.in, out: item.out }))}>
                     {isOpening(m.id) ? "Not the opening" : "Use as opening"}
                   </button>

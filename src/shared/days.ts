@@ -9,3 +9,16 @@ export function itemsForDay(r: ResolvedEvent, day: string, dayOf: (mediaId: stri
   const today = r.items.filter((i) => dayOf(i.media) === day);
   return today.length ? today : r.items;
 }
+
+/**
+ * The picture a day's square shows in the picker: the one chosen for that day, else the event's cover if the day plays
+ * it, else the day's first photo, else whatever it plays first. A one-day event shows its cover.
+ */
+export function coverForDay(r: ResolvedEvent, day: string, dayOf: (mediaId: string) => string | undefined,
+  isPhoto: (mediaId: string) => boolean): string | undefined {
+  if (!r.event.until) return r.cover;
+  if (r.covers[day]) return r.covers[day];
+  const list = itemsForDay(r, day, dayOf).map((i) => i.media);
+  if (r.cover && list.includes(r.cover)) return r.cover;
+  return list.find(isPhoto) ?? list[0] ?? r.cover;
+}

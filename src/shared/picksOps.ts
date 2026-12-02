@@ -56,8 +56,9 @@ export function setTrim(picks: Picks, eventId: string, mediaId: string, inS: num
     items.map((i): ItemRef => (i.media === mediaId ? { media: mediaId, in: Number(start.toFixed(2)), out: Number(out.toFixed(2)) } : i)));
 }
 
-export function setCover(picks: Picks, r: ResolvedEvent, mediaId: string): Picks {
-  return edit(review(picks, r), r.event.id, (e) => ({ ...e, cover: mediaId }));
+/** With `day`, the picture for that day of a multi-day event; without, the event's cover. */
+export function setCover(picks: Picks, r: ResolvedEvent, mediaId: string, day?: string): Picks {
+  return edit(review(picks, r), r.event.id, (e) => (day ? { ...e, covers: { ...e.covers, [day]: mediaId } } : { ...e, cover: mediaId }));
 }
 
 export function setFeature(picks: Picks, r: ResolvedEvent, on: boolean): Picks {
@@ -119,6 +120,7 @@ export function hideMedia(picks: Picks, mediaId: string): Picks {
         items: e.items.filter((i) => i.media !== mediaId),
         ...(e.days ? { days: Object.fromEntries(Object.entries(e.days).map(([d, list]) => [d, list.filter((i) => i.media !== mediaId)])) } : {}),
         ...(e.cover === mediaId ? { cover: undefined } : {}),
+        ...(e.covers ? { covers: Object.fromEntries(Object.entries(e.covers).filter(([, id]) => id !== mediaId)) } : {}),
       },
     ]),
   );
