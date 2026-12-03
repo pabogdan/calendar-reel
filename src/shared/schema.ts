@@ -8,6 +8,8 @@ export const DEFAULT_KINDS: Record<string, string> = {
   festival: "#d95926",
   comedy: "#199e70",
   other: "#c98500",
+  /** A trip made into an event in the picker, so its days show their footage. */
+  trip: "#8a63d2",
 };
 
 export const Config = z.object({
@@ -119,6 +121,8 @@ export type EventPicks = z.infer<typeof EventPicks>;
 
 export const Picks = z.object({
   opening: ItemRef.optional(),
+  /** Clips the fly-over dives into on the way: the camera goes down into the clip's square, plays it full screen, and flies on. */
+  dives: z.array(ItemRef).optional(),
   events: z.record(EventPicks).default({}),
   hidden: z.array(z.string()).default([]),
   added: z.array(Event).default([]),

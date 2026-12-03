@@ -1,5 +1,5 @@
 /** Where the camera is at any frame, and how that becomes a CSS 3D transform of the grid. */
-import type { Camera, Shot, Storyboard } from "./storyboard";
+import { TILT, type Camera, type Shot, type Storyboard } from "./storyboard";
 
 /** Size of one cell in the grid's own layout, before the camera scales it. */
 export const BASE = { cellPx: 100, gapPx: 12 } as const;
@@ -59,7 +59,7 @@ function lens(cam: Camera, view: View, rows: number, flipped: boolean) {
   const x = cam.col * PITCH - BASE.gapPx / 2;
   const y = (flipped ? rows - cam.row : cam.row) * PITCH - BASE.gapPx / 2;
   const flatCentre = SAFE.top + usable / 2;
-  const cy = mix(flatCentre, view.height * 0.62, Math.min(1, cam.tilt / 65));
+  const cy = mix(flatCentre, view.height * 0.62, Math.min(1, cam.tilt / TILT));
   return { scale, x, y, cy };
 }
 

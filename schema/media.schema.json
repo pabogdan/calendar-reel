@@ -31,7 +31,8 @@
               "exif",
               "video-meta",
               "filename",
-              "file-date"
+              "file-date",
+              "assigned"
             ]
           },
           "width": {
@@ -51,6 +52,9 @@
           },
           "duration": {
             "type": "number"
+          },
+          "hdr": {
+            "type": "boolean"
           },
           "raw": {
             "type": "object",

@@ -1,14 +1,15 @@
 /** The whole reel: the grid under a moving 3D camera, captions, the closing counts and the fades. */
-import { useMemo } from "react";
-import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { useEffect, useMemo, useState } from "react";
+import { AbsoluteFill, continueRender, delayRender, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import type { ReelData } from "../server/state";
 import { bedFootage, bedTiles, weekFootage } from "../shared/bed";
 import { BASE, cameraAt, cameraTransform, PITCH, projectRow, visibleRows } from "../shared/camera";
 import { itemsForDay } from "../shared/days";
+import { loadFlagFont } from "../ui/flagFont";
 import { Grid } from "../ui/Grid";
 import { FootageBed } from "./FootageBed";
-import { Caption, Closing } from "./Overlays";
-import { OpeningMedia, SquareMedia } from "./SquareMedia";
+import { Caption, Closing, DiveTitle } from "./Overlays";
+import { ClipMedia, SquareMedia } from "./SquareMedia";
 
 export type ReelProps = { dataUrl: string; data?: ReelData };
 
@@ -16,9 +17,12 @@ const BACKGROUND = "#0d0d0d";
 /** Empty squares are see-through in the reel, so the footage bed shows through the calendar. */
 const EMPTY = "rgba(44, 44, 42, 0.45)";
 
-export const Reel = ({ data }: ReelProps) => {
+export const Reel = ({ data, dataUrl }: ReelProps) => {
   const frame = useCurrentFrame();
-  const { width, height } = useVideoConfig();
+  // Frames wait for the flag font, so no frame shows a flag as two letters.
+  const [fontWait] = useState(() => delayRender("flag font"));
+  useEffect(() => void loadFlagFont(new URL(dataUrl).origin).finally(() => continueRender(fontWait)), [dataUrl, fontWait]);
+  const { width, height, fps } = useVideoConfig();
   // The owner's bed folders when they chose some, else the footage dated around each week.
   const footage = useMemo(() => !data ? []
     : data.bed ? bedFootage(Object.entries(data.bed).map(([id, b]) => ({ id, day: b.day })), data.cells, data.bedSeed)
@@ -34,7 +38,10 @@ export const Reel = ({ data }: ReelProps) => {
   const openingDate = opening?.date;
   const inOpening = cam.shot === "opening" || cam.shot === "pullback";
   const strip = sb.shots.find((s) => s.type === "strip")!;
-  const showBed = cam.shot === "pullback" || cam.shot === "flyover" || cam.shot === "fade";
+  const shot = sb.shots.find((s) => frame < s.start + s.frames) ?? sb.shots.at(-1)!;
+  // During a dive its clip plays in its square, reaching its in point as the camera arrives.
+  const dive = cam.shot === "dive" ? shot : undefined;
+  const showBed = cam.shot === "pullback" || cam.shot === "flyover" || cam.shot === "dive" || cam.shot === "fade";
   const gridWidth = 7 * PITCH - BASE.gapPx;
 
   return (
@@ -49,7 +56,14 @@ export const Reel = ({ data }: ReelProps) => {
           monthLabels
           emptyColour={EMPTY}
           renderSquare={(cell) => {
-            if (inOpening && opening && cell.date === openingDate) return <OpeningMedia item={opening} media={data.media} />;
+            if (inOpening && opening && cell.date === openingDate) return <ClipMedia item={opening} media={data.media} />;
+            if (dive?.clip && cell.date === dive.clip.date) {
+              return (
+                <Sequence from={dive.start} durationInFrames={dive.frames} layout="none">
+                  <ClipMedia item={dive.clip} media={data.media} lead={dive.keys[1].frame / fps} />
+                </Sequence>
+              );
+            }
             if (cell.row < from || cell.row > to) return null;
             const r = cell.eventIds.map((id) => byId.get(id)).find((r) => r && (r.items.length || Object.keys(r.days).length));
             if (!r) return null;
@@ -57,6 +71,7 @@ export const Reel = ({ data }: ReelProps) => {
           }}
         />
       </div>
+      {dive?.clip && <DiveTitle text={byId.get(dive.clip.eventId)?.event.name ?? ""} local={frame - dive.start} shot={dive} />}
       {cam.shot === "flyover" && <Caption captions={sb.captions} frame={frame} place={(row) => projectRow(cam, { width, height }, sb.rows, row)} />}
       {cam.shot === "strip" && (
         <Closing text={data.closing} title={data.config.title} local={frame - strip.start}

@@ -37,17 +37,22 @@ export function SquareMedia({ items, media, frame, seed }: { items: ItemRef[]; m
   );
 }
 
-/** The opening moment at full quality, looped if it is shorter than the opening and pull-back together. */
-export function OpeningMedia({ item, media }: { item: ItemRef; media: Record<string, ReelMedia> }) {
+/**
+ * A clip at full quality filling its square: the opening, or a dive's. It starts `lead` seconds before its in point, so
+ * it reaches the in point as the camera arrives, and loops if it runs out before the shot does.
+ */
+export function ClipMedia({ item, media, lead = 0 }: { item: ItemRef; media: Record<string, ReelMedia>; lead?: number }) {
   const { fps } = useVideoConfig();
   const m = media[item.media];
   if (!m) return null;
   if (m.type === "photo") return <Img src={m.large ?? m.thumb} style={COVER} />;
-  const start = item.in ?? 0;
+  const start = Math.max(0, (item.in ?? 0) - lead);
   const length = Math.max(fps, Math.round(((item.out ?? m.duration ?? 4) - start) * fps));
+  // The full-size copy covers one window of the clip; another window of the same clip plays from the smaller copy.
+  const hq = m.hq && start >= (m.hqStart ?? 0) - 0.05 && (m.hqEnd === undefined || start < m.hqEnd) ? m.hq : undefined;
   return (
     <Loop durationInFrames={length} layout="none">
-      <OffthreadVideo src={m.hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (m.hq ? m.hqStart ?? 0 : 0)) * fps)} muted style={COVER} />
+      <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)} muted style={COVER} />
     </Loop>
   );
 }

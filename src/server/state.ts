@@ -39,19 +39,20 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
   const matched = matchMedia([...events, ...picks.added], media, config);
   const resolved = resolvePicks(events, media, picks, matched, config);
   const cells = buildCells(config.year, resolved, trips, config, today);
-  const closing = closingText(yearStats(resolved, trips, config), config);
+  const shot = media.map((m) => ({ type: m.type, day: nightDate(m.takenAt, config.nightEndsAt) }));
+  const closing = closingText(yearStats(resolved, trips, config, shot), config);
   const bed = readJson(ws, "bed.json", z.array(BedItem), []);
   return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings, bed };
 }
 
-export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; thumb: string };
+export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; hqEnd?: number; thumb: string };
 /** `bed`: the bed folders' stills by id, when the owner chose folders and they hold usable footage; else the default bed. */
 export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & {
   storyboard: Storyboard; media: Record<string, ReelMedia>; bed?: Record<string, { day?: string; thumb: string }>; bedSeed: number;
 };
 
-/** `hq`: full-size copies ready on disk (the opening's window), by media id: file name and where in the clip it starts. */
-export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number }> = new Map()): ReelData {
+/** `hq`: full-size copies ready on disk (the opening's and dives' windows), by media id: file name and the window it covers. */
+export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number; end?: number }> = new Map()): ReelData {
   const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
   // Hidden footage is left out entirely: Hide removes it everywhere, the footage bed included.
   const hidden = new Set(state.picks.hidden);
@@ -66,6 +67,7 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
         large: m.files.large ? url(m.id, "large") : undefined,
         hq: hq.has(m.id) ? url(m.id, hq.get(m.id)!.name) : undefined,
         hqStart: hq.get(m.id)?.start,
+        hqEnd: hq.get(m.id)?.end,
         thumb: url(m.id, "thumb"),
       },
     ]),

@@ -49,3 +49,41 @@ describe.skipIf(!hasFfmpeg)("importing a whole photo library", () => {
     expect(existsSync(join(ws.root, "elsewhere.json"))).toBe(true);
   }, 60_000);
 });
+
+describe.skipIf(!hasFfmpeg)("copies from another year made by an earlier run", () => {
+  const library = mkdtempSync(join(tmpdir(), "reel-earlier-"));
+  const ws = { root: join(library, "Reel") };
+  const config = (year: number) => writeFileSync(join(ws.root, "reel.config.json"), JSON.stringify({ media: [library], timezone: "Europe/Amsterdam", year }));
+
+  test("are left out of media.json and remembered as another year's", async () => {
+    mkdirSync(ws.root, { recursive: true });
+    still(join(library, "20230301_090000.png"));
+    still(join(library, "20260412_101500.png"));
+    config(2023);   // stands in for a run made before only the reel's year was copied
+    await runIngest(ws);
+    config(2026);
+    const report = await runIngest(ws);
+    const media = MediaItem.array().parse(JSON.parse(readFileSync(join(ws.root, "media.json"), "utf8")));
+    expect(media.map((m) => m.takenAt.slice(0, 4))).toEqual(["2026"]);
+    expect(report).toMatchObject({ added: 1, kept: 0, otherYear: 1 });
+    const elsewhere = JSON.parse(readFileSync(join(ws.root, "elsewhere.json"), "utf8")) as Record<string, number>;
+    expect(Object.values(elsewhere).filter((y) => y === 2023)).toHaveLength(1);
+  }, 60_000);
+});
+
+describe.skipIf(!hasFfmpeg)("progress while importing", () => {
+  test("it counts the files found, then each new file read of all those to read", async () => {
+    const library = mkdtempSync(join(tmpdir(), "reel-progress-"));
+    const ws = { root: join(library, "Reel") };
+    mkdirSync(ws.root, { recursive: true });
+    still(join(library, "20260412_101500.png"));
+    still(join(library, "20260601_120000.png"));
+    still(join(library, "20230301_090000.png"));
+    writeFileSync(join(ws.root, "reel.config.json"), JSON.stringify({ media: [library], timezone: "Europe/Amsterdam", year: 2026 }));
+    const steps: { phase: string; done: number; total: number }[] = [];
+    await runIngest(ws, { onProgress: (p) => steps.push(p) });
+    const read = steps.filter((s) => s.phase === "reading");
+    expect(read[0]).toMatchObject({ done: 0, total: 3 });
+    expect(read.at(-1)).toMatchObject({ done: 3, total: 3, added: 2, otherYear: 1 });
+  }, 60_000);
+});

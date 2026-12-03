@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, shuffleBed, toggleNameKind, moveItem, setCover, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, shuffleBed, toggleDive, toggleNameKind, moveItem, setCover, setDiveTrim, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
@@ -109,4 +109,30 @@ test("with a day, Cover chooses that day's picture and leaves the event's cover 
   const p = setCover(EMPTY_PICKS, suggested, "b", "2026-06-18");
   expect(p.events[e.id].covers).toEqual({ "2026-06-18": "b" });
   expect(p.events[e.id].cover).toBe("p1");
+});
+
+test("a clip is dived into once: the button adds it with its trim, and again takes it out", () => {
+  let p = toggleDive(EMPTY_PICKS, { media: "v1", in: 1, out: 4 });
+  p = toggleDive(p, { media: "v2" });
+  expect(p.dives).toEqual([{ media: "v1", in: 1, out: 4 }, { media: "v2" }]);
+  p = toggleDive(p, { media: "v1" });
+  expect(p.dives).toEqual([{ media: "v2" }]);
+  expect(toggleDive(p, { media: "v2" })).not.toHaveProperty("dives");
+});
+
+test("trimming a clip that is dived into trims the dive too; hiding it ends the dive", () => {
+  let p = toggleDive(EMPTY_PICKS, { media: "v1" });
+  p = setDiveTrim(p, "v1", 2, 5);
+  expect(p.dives).toEqual([{ media: "v1", in: 2, out: 5 }]);
+  expect(setDiveTrim(p, "v9", 0, 1)).toBe(p);
+  expect(hideMedia(p, "v1")).not.toHaveProperty("dives");
+});
+
+test("a trip becomes one event over its days in the reel's year, named by its label", async () => {
+  const { tripEvent } = await import("../src/shared/picksOps");
+  expect(tripEvent({ from: "2026-02-09", to: "2026-02-20", label: "Chile, Peru and the Bahamas", kind: "fun" }, 2026)).toEqual({
+    id: "2026-02-09-chile-peru-and-the-bahamas", date: "2026-02-09", until: "2026-02-20", name: "Chile, Peru and the Bahamas", kind: "trip",
+  });
+  expect(tripEvent({ from: "2025-12-28", to: "2026-01-03", label: "Norway", kind: "fun" }, 2026)).toMatchObject({ date: "2026-01-01", until: "2026-01-03" });
+  expect(tripEvent({ from: "2026-07-01", to: "2026-07-01", kind: "fun" }, 2026)).toEqual({ id: "2026-07-01-trip", date: "2026-07-01", name: "Trip", kind: "trip" });
 });

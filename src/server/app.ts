@@ -10,9 +10,11 @@ import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
 import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
 import { probe } from "../ingest/probe";
-import { BedItem, Config, EMPTY_PICKS, MediaItem, Picks, Trip } from "../shared/schema";
+import { FLAG_FONT_PATH } from "../shared/flags";
+import { IngestProgress, isStale } from "../shared/ingestProgress";
+import { BedItem, Config, EMPTY_PICKS, ItemRef, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
-import { scanBed } from "./bedScan";
+import { scanBed, type BedProgress } from "./bedScan";
 import { buildStoryboard } from "../shared/storyboard";
 import { loadState, reelData, type State } from "./state";
 
@@ -24,8 +26,10 @@ type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; ou
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
 const LOCAL_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+/** Twemoji's country flags (CC-BY 4.0), from an optional package: Windows draws flag emoji as two letters without it. */
+const FLAG_FONT_FILE = join(REPO, "node_modules", "country-flag-emoji-polyfill", "dist", "TwemojiCountryFlags.woff2");
 const HQ_SIDE = 1920;
-const HQ_MARGIN = 0.5;   // seconds kept either side of the opening's trim
+const HQ_MARGIN = 0.5;   // seconds kept either side of a full-screen clip's window
 const today = () => new Date().toLocaleDateString("sv-SE");   // YYYY-MM-DD in local time
 
 export function createApp(workspace: Workspace, opts: AppOptions): express.Express {
@@ -42,7 +46,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       return;
     }
     const origin = req.headers.origin;
-    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path.startsWith("/media/") || req.path.startsWith("/bed/"))) {
+    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path === FLAG_FONT_PATH || req.path.startsWith("/media/") || req.path.startsWith("/bed/"))) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
     }
@@ -57,12 +61,13 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   app.use(express.json({ limit: "5mb" }));
 
   // The bed folders' stills are made in the background, one scan at a time; a change while scanning runs one more.
-  const bedScan: { running?: Promise<void>; again: boolean } = { again: false };
+  const bedScan: { running?: Promise<void>; again: boolean; progress?: BedProgress } = { again: false };
   const scanBedFolders = () => {
     if (bedScan.running) return void (bedScan.again = true);
     const folders = readJson(ws, "picks.json", Picks, EMPTY_PICKS).bed?.folders ?? [];
     if (!folders.length) return;
-    bedScan.running = scanBed(ws, folders)
+    bedScan.progress = undefined;
+    bedScan.running = scanBed(ws, folders, { onProgress: (p) => (bedScan.progress = p) })
       .then(() => {}, () => {})
       .finally(() => {
         bedScan.running = undefined;
@@ -80,7 +85,18 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   app.get("/api/bed", (_req, res) => {
     const state = loadState(ws, day());
     const missing = (state.picks.bed?.folders ?? []).filter((f) => !existsSync(f));
-    res.json({ items: state.bed, missing, scanning: !!bedScan.running });
+    res.json({ items: state.bed, missing, scanning: !!bedScan.running, ...(bedScan.running && bedScan.progress ? { progress: bedScan.progress } : {}) });
+  });
+
+  // How far `npm run ingest` is, from the file it writes as it goes; `stale` when it stopped saying so (closed, crashed).
+  app.get("/api/ingest", (_req, res) => {
+    let progress: IngestProgress | undefined;
+    try {
+      progress = readJson(ws, "ingest-progress.json", IngestProgress.optional(), undefined);
+    } catch {
+      progress = undefined;   // half written or from an older version: say nothing rather than fail
+    }
+    res.json(progress ? { progress, stale: isStale(progress, Date.now()) } : {});
   });
 
   app.post("/api/bed/scan", (_req, res) => {
@@ -138,31 +154,39 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     });
   });
 
-  // The opening fills the screen, so its window gets a full-size copy. It is made ahead (when the picker loads or saves, and
-  // before a render), written under a temporary name and renamed when complete; the reel data never waits for it.
+  // The opening and each dive fill the screen, so their windows get full-size copies. They are made ahead (when the picker
+  // loads or saves, and before a render), written under a temporary name and renamed when complete; the reel data never
+  // waits for them.
   const making = new Map<string, Promise<boolean>>();
   const hqPath = (id: string, name: string) => join(ws.root, "proxies", id, `${name}.mp4`);
-  const openingCopy = (state: State) => {
-    const o = state.resolved.opening;
-    const item = o && state.media.find((m) => m.id === o.media);
-    if (!o || !item || item.type !== "video") return undefined;
-    const length = item.duration ?? o.out ?? 4;
-    // Only the seconds the opening and pull-back show are copied, not a whole long clip.
+  const clipCopies = (state: State) => {
     const sb = buildStoryboard(state.resolved, state.cells, state.config);
-    const shown = sb.shots.filter((s) => s.type === "opening" || s.type === "pullback").reduce((n, s) => n + s.frames, 0) / sb.fps;
-    const start = Math.max(0, Math.round(((o.in ?? 0) - HQ_MARGIN) * 10) / 10);
-    const end = Math.min(length, Math.round((Math.min(o.out ?? length, (o.in ?? 0) + shown) + HQ_MARGIN) * 10) / 10);
-    return { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}` };
+    const seconds = (frames: number) => frames / sb.fps;
+    const wanted: { ref: ItemRef; from: number; shown: number }[] = [];
+    const o = state.resolved.opening;
+    // Only the seconds shown are copied, not a whole long clip: the opening's through the pull-back, a dive's from its lead-in.
+    if (o) wanted.push({ ref: o, from: o.in ?? 0, shown: seconds(sb.shots.filter((s) => s.type === "opening" || s.type === "pullback").reduce((n, s) => n + s.frames, 0)) });
+    for (const d of sb.shots) {
+      if (d.type === "dive" && d.clip) wanted.push({ ref: d.clip, from: Math.max(0, (d.clip.in ?? 0) - seconds(d.keys[1].frame)), shown: seconds(d.frames) });
+    }
+    const copies = new Map<string, { item: MediaItem; start: number; end: number; name: string }>();
+    for (const { ref, from, shown } of wanted) {
+      const item = state.media.find((m) => m.id === ref.media);
+      if (!item || item.type !== "video" || copies.has(item.id)) continue;   // one window per clip: the first one asked for
+      const length = item.duration ?? ref.out ?? 4;
+      const start = Math.max(0, Math.round((from - HQ_MARGIN) * 10) / 10);
+      const end = Math.min(length, Math.round((Math.min(ref.out ?? length, from + shown) + HQ_MARGIN) * 10) / 10);
+      copies.set(item.id, { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}` });
+    }
+    return [...copies.values()];
   };
-  const prepare = (state: State): Promise<boolean> => {
-    const copy = openingCopy(state);
-    if (!copy) return Promise.resolve(false);
+  const prepareOne = (copy: ReturnType<typeof clipCopies>[number]): Promise<boolean> => {
     const file = hqPath(copy.item.id, copy.name);
     if (existsSync(file)) return Promise.resolve(true);
     if (!making.has(file)) {
       const tmp = file.replace(/\.mp4$/, ".tmp.mp4");
       mkdirSync(dirname(file), { recursive: true });
-      // Media read before HDR was noted has no `hdr`: ask the original, so the full-screen opening is never washed out.
+      // Media read before HDR was noted has no `hdr`: ask the original, so a full-screen clip is never washed out.
       const hdr = copy.item.hdr !== undefined ? Promise.resolve(copy.item.hdr) : probe(copy.item.path).then((p) => p.hdr, () => false);
       making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy, isHdr)))
         .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
@@ -170,11 +194,15 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     }
     return making.get(file)!;
   };
-  const ready = (state: State) => {
-    const copy = openingCopy(state);
-    return copy && existsSync(hqPath(copy.item.id, copy.name))
-      ? new Map([[copy.item.id, { name: copy.name, start: copy.start }]]) : new Map();
+  /** Makes the missing copies, one at a time; true when there are copies and all of them are ready. */
+  const prepare = async (state: State): Promise<boolean> => {
+    const copies = clipCopies(state);
+    let all = copies.length > 0;
+    for (const copy of copies) all = (await prepareOne(copy)) && all;
+    return all;
   };
+  const ready = (state: State) =>
+    new Map(clipCopies(state).filter((c) => existsSync(hqPath(c.item.id, c.name))).map((c) => [c.item.id, { name: c.name, start: c.start, end: c.end }]));
 
   // A photo pasted or a file dropped onto a square: kept as a copy named by its day and content, imported at once, added to
   // media.json. The picker then adds it to the square's list through the picks, like any other footage.
@@ -227,6 +255,11 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     } finally {
       rmSync(tmp, { force: true });
     }
+  });
+
+  app.get(FLAG_FONT_PATH, (_req, res) => {
+    if (!existsSync(FLAG_FONT_FILE)) return void res.sendStatus(404);
+    res.sendFile(FLAG_FONT_FILE, { maxAge: "1d" });
   });
 
   app.get("/api/reel", (_req, res) => {

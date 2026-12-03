@@ -124,7 +124,7 @@ test("reel data uses absolute URLs by id and carries a storyboard", async () => 
   expect(r.media[inYear.id].day).toBe("2026-03-13");
   expect(JSON.stringify(r)).not.toContain(inYear.path);
   expect(r.storyboard.totalFrames).toBe(1050);
-  expect(r.closing).toBe("2026 · 1 event");
+  expect(r.closing).toBe("2026 · 1 event · 1 video");
 });
 
 test("footage hidden in the picker never reaches the reel, not even the footage bed", async () => {

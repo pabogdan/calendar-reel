@@ -6,8 +6,10 @@ import { bedPool, inFolder } from "../shared/bedPool";
 import { addBedFolder, removeBedFolder, shuffleBed } from "../shared/picksOps";
 import type { Picks } from "../shared/schema";
 import type { Api } from "./api";
+import { Progress } from "./Progress";
 
-export type BedStatus = { missing: string[]; scanning: boolean };
+/** `progress`: while scanning, photos and videos looked at of all those in the folders. */
+export type BedStatus = { missing: string[]; scanning: boolean; progress?: { done: number; total: number } };
 type Props = { state: State; api: Api; save: (change: (p: Picks) => Picks) => void; status: BedStatus };
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -44,12 +46,12 @@ export function Background({ state, api, save, status }: Props) {
             <span className="path">{folder}</span>
             <span className="muted">
               {status.missing.includes(folder) ? "not found" : `${plural(photos, "photo")}, ${plural(items.length - photos, "video")}, ${thisYear} from this year`}
-              {status.scanning ? " · reading stills…" : ""}
             </span>
             <button onClick={() => save((p) => removeBedFolder(p, folder))}>Remove</button>
           </div>
         );
       })}
+      {status.scanning && <Progress label="Reading stills" progress={status.progress} />}
       <div className="row-controls">
         <input className="grow" placeholder="Paste a folder's path, e.g. D:\Photos\City walks" value={path}
           onChange={(e) => setPath(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />

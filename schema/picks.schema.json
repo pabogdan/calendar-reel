@@ -24,6 +24,12 @@
           ],
           "additionalProperties": false
         },
+        "dives": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/picks/properties/opening"
+          }
+        },
         "events": {
           "type": "object",
           "additionalProperties": {
@@ -40,6 +46,27 @@
               },
               "feature": {
                 "type": "boolean"
+              },
+              "days": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/picks/properties/opening"
+                  }
+                },
+                "propertyNames": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
+              },
+              "covers": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                }
               }
             },
             "required": [
@@ -94,6 +121,46 @@
             "additionalProperties": false
           },
           "default": []
+        },
+        "names": {
+          "type": "object",
+          "properties": {
+            "kinds": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "const": "all"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "kinds"
+          ],
+          "additionalProperties": false
+        },
+        "bed": {
+          "type": "object",
+          "properties": {
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "seed": {
+              "type": "integer",
+              "default": 0
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

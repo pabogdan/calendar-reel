@@ -4,7 +4,8 @@ import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { coverForDay, itemsForDay } from "../shared/days";
-import { addEvent, addItem, followNames, hideMedia, moveItem, review, setCover, setFeature, setOpening, setTrim, toggleItem, type DayRef } from "../shared/picksOps";
+import { clipSeconds } from "../shared/storyboard";
+import { addEvent, addItem, followNames, hideMedia, moveItem, review, setCover, setDiveTrim, setFeature, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
 import { eventId, type Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor, nearby } from "./candidates";
@@ -50,11 +51,22 @@ export function EventPanel({ state, cell, api, save }: Props) {
       const kind = window.prompt("Kind (concert, festival, comedy, other)?", "other") || "other";
       save((p) => addEvent(p, { id: eventId({ date: cell.date, name }), date: cell.date, name, kind }));
     };
+    // A trip's day: the whole trip can become one event, each of its days showing what was filmed then.
+    const trip = (state.trips ?? []).find((t) => t.from <= cell.date && cell.date <= t.to);
+    const asEvent = trip && tripEvent(trip, state.config.year);
     return (
       <div className="panel">
         <h2>{dayLabel(cell.date)}</h2>
-        <p className="sub">No event on this day.</p>
-        <button onClick={makeEvent}>Make an event on this day</button>
+        <p className="sub">No event on this day{trip ? `, during the trip ${trip.label ? `to ${trip.label} ` : ""}(${dayLabel(trip.from)} to ${dayLabel(trip.to)})` : ""}.</p>
+        <div className="row-controls">
+          {asEvent && (
+            <button className="primary" onClick={() => save((p) => addEvent(p, asEvent))}
+              title="One event over the trip's days; each day's square plays what was filmed that day, like a festival's">
+              Make this trip an event
+            </button>
+          )}
+          <button onClick={makeEvent}>Make an event on this day</button>
+        </div>
         <h3>Footage within a week ({around.length})</h3>
         {around.length === 0 && <p className="muted">Nothing filmed within a week of this day.</p>}
         <div className="thumbs">
@@ -86,6 +98,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
     : candidatesFor(r.event, state.media, state.config.nightEndsAt, widen)).filter((m) => !hidden.has(m.id));
   const order = new Map(list.map((i, n) => [i.media, n + 1]));
   const isOpening = (id: string) => state.resolved.opening?.media === id;
+  const isDive = (id: string) => !!state.picks.dives?.some((d) => d.media === id);
   const when = r.event.until ? `${r.event.date} to ${r.event.until}` : r.event.date;
   const shown = list.find((i) => i.media === playing) ?? list.find((i) => byId.get(i.media)?.type === "video") ?? list[0];
   const shownMedia = shown && byId.get(shown.media);
@@ -105,7 +118,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const trim = (mediaId: string, a: number, b: number, duration: number) =>
     save((p) => {
       const next = setTrim(review(p, r), r.event.id, mediaId, a, b, duration, at);
-      return isOpening(mediaId) ? setOpening(next, { media: mediaId, in: a, out: b }) : next;
+      return setDiveTrim(isOpening(mediaId) ? setOpening(next, { media: mediaId, in: a, out: b }) : next, mediaId, a, b);
     });
 
   return (
@@ -192,7 +205,8 @@ export function EventPanel({ state, cell, api, save }: Props) {
                   {m.timeSource === "assigned" ? " · added by hand" : ` · ${m.takenAt.slice(11, 16)}`}
                   {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
                   {(days.length ? coverForDay(r, today, dayOf, (id) => byId.get(id)?.type === "photo") : r.cover) === m.id && <span className="muted"> · cover</span>}
-                  {isOpening(m.id) && <span style={{ color: "#ffd34d" }}> · opening</span>}
+                  {isOpening(m.id) && <span style={{ color: "#ffd34d" }} title="The opening plays its trimmed part (1 to 10 s), or 2 s untrimmed"> · opening, {clipSeconds(item, 2).toFixed(1)} s</span>}
+                  {isDive(m.id) && <span style={{ color: "#5ec8f0" }} title="A dive plays its trimmed part (1 to 10 s), or 3 s untrimmed"> · dived into, {clipSeconds(item, 3).toFixed(1)} s</span>}
                   {m.timeSource === "file-date" && <span style={{ color: "#e0a030" }}> · date from file</span>}
                   {elsewhere && <span style={{ color: "#e0a030" }}> · filmed on another day</span>}
                 </div>
@@ -203,6 +217,12 @@ export function EventPanel({ state, cell, api, save }: Props) {
                   <button onClick={() => save((p) => setOpening(p, isOpening(m.id) ? undefined : { media: m.id, in: item.in, out: item.out }))}>
                     {isOpening(m.id) ? "Not the opening" : "Use as opening"}
                   </button>
+                  {m.type === "video" && (
+                    <button onClick={() => save((p) => toggleDive(p, { media: m.id, in: item.in, out: item.out }))}
+                      title="On the way through the year the camera goes down into this square, plays the clip's trimmed part full screen, and flies on">
+                      {isDive(m.id) ? "No dive" : "Dive in here"}
+                    </button>
+                  )}
                   <button onClick={() => save((p) => toggleItem(p, r, m.id, at))}>Remove</button>
                   <button onClick={() => save((p) => hideMedia(p, m.id))} title="Leave it out of the reel everywhere">Hide</button>
                   <button onClick={() => void navigator.clipboard?.writeText(m.path)}>Copy path</button>

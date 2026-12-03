@@ -11,8 +11,10 @@ export type ResolvedEvent = {
   /** A multi-day event's chosen picture per day, usable media only. */
   covers: Record<string, string>;
 };
-/** `date`: the square the opening plays in: the day whose list holds the clip, else the event's first day. */
-export type Resolved = { events: ResolvedEvent[]; opening?: ItemRef & { eventId: string; date: string }; warnings: string[] };
+/** A clip shown full screen, and `date`: the square it plays in: the day whose list holds it, else the event's first day. */
+export type PlacedClip = ItemRef & { eventId: string; date: string };
+/** `dives`: clips the fly-over dives into on the way, each in its own square. */
+export type Resolved = { events: ResolvedEvent[]; opening?: PlacedClip; dives?: PlacedClip[]; warnings: string[] };
 
 const AUTO_FEATURES = 8;
 
@@ -67,23 +69,30 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       .forEach((r) => Object.assign(r, { feature: true, named: "auto" }));
   }
 
-  let opening: Resolved["opening"];
-  if (picks.opening) {
-    const id = picks.opening.media;
-    if (usable(id)) {
-      // The event whose square shows the clip, else the event whose nights it was filmed on.
-      const night = nightDate(byId.get(id)!.takenAt, config.nightEndsAt);
-      const holds = (list: ItemRef[]) => list.some((i) => i.media === id);
-      const owner = resolved.find((r) => holds(r.items) || Object.values(r.days).some(holds))
-        ?? resolved.find((r) => r.event.date <= night && night <= (r.event.until ?? r.event.date));
-      // The square that plays it: a day whose own list holds it, else the night it was filmed if that day has no list of
-      // its own (that square plays what was filmed that day), else the event's first day.
-      const inList = owner && Object.keys(owner.days).sort().find((d) => holds(owner.days[d]));
-      const filmed = owner && night >= owner.event.date && night <= (owner.event.until ?? owner.event.date) && !owner.days[night] ? night : undefined;
-      if (owner) opening = { ...picks.opening, eventId: owner.event.id, date: inList ?? filmed ?? owner.event.date };
-      else warnings.push(`The opening clip ${id} was filmed on a day without an event; the default opening is used`);
-    } else warnings.push(`The opening clip ${id} is ${hidden.has(id) ? "hidden" : "missing"}`);
-  }
+  /** Where a chosen clip plays, or why it cannot: `what` names it in the warning. */
+  const place = (ref: ItemRef, what: string, otherwise: string): PlacedClip | undefined => {
+    const id = ref.media;
+    if (!usable(id)) {
+      warnings.push(`${what} ${id} is ${hidden.has(id) ? "hidden" : "missing"}`);
+      return undefined;
+    }
+    // The event whose square shows the clip, else the event whose nights it was filmed on.
+    const night = nightDate(byId.get(id)!.takenAt, config.nightEndsAt);
+    const holds = (list: ItemRef[]) => list.some((i) => i.media === id);
+    const owner = resolved.find((r) => holds(r.items) || Object.values(r.days).some(holds))
+      ?? resolved.find((r) => r.event.date <= night && night <= (r.event.until ?? r.event.date));
+    if (!owner) {
+      warnings.push(`${what} ${id} was filmed on a day without an event; ${otherwise}`);
+      return undefined;
+    }
+    // The square that plays it: a day whose own list holds it, else the night it was filmed if that day has no list of
+    // its own (that square plays what was filmed that day), else the event's first day.
+    const inList = Object.keys(owner.days).sort().find((d) => holds(owner.days[d]));
+    const filmed = night >= owner.event.date && night <= (owner.event.until ?? owner.event.date) && !owner.days[night] ? night : undefined;
+    return { ...ref, eventId: owner.event.id, date: inList ?? filmed ?? owner.event.date };
+  };
+
+  let opening = picks.opening && place(picks.opening, "The opening clip", "the default opening is used");
   if (!opening) {
     const longest = resolved
       .filter((r) => r.feature)
@@ -92,5 +101,6 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       .sort((x, y) => (y.m.duration ?? 0) - (x.m.duration ?? 0))[0];
     if (longest) opening = { ...longest.i, eventId: longest.r.event.id, date: longest.r.event.date };
   }
-  return { events: resolved, opening, warnings };
+  const dives = (picks.dives ?? []).flatMap((ref) => place(ref, "The clip to dive into", "it is left out") ?? []);
+  return { events: resolved, opening, ...(dives.length ? { dives } : {}), warnings };
 }

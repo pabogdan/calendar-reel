@@ -10,7 +10,8 @@ export type GridCell = {
   col: number;
   eventIds: string[];
   color?: string;
-  trip?: { kind: Trip["kind"]; key: string };
+  /** `label`: the trip's own words, such as its countries. */
+  trip?: { kind: Trip["kind"]; key: string; label?: string };
   today: boolean;
 };
 
@@ -24,7 +25,7 @@ export function buildCells(year: number, resolved: Resolved, trips: Trip[], conf
     }
   }
   const away = new Map<string, GridCell["trip"]>();
-  for (const t of trips) for (const day of eachDay(t.from, t.to)) away.set(day, { kind: t.kind, key: `${t.from}/${t.to}` });
+  for (const t of trips) for (const day of eachDay(t.from, t.to)) away.set(day, { kind: t.kind, key: `${t.from}/${t.to}`, ...(t.label ? { label: t.label } : {}) });
 
   return eachDay(`${year}-01-01`, `${year}-12-31`).map((date) => ({
     date,

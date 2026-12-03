@@ -8,6 +8,7 @@ import { Grid } from "../ui/Grid";
 import { createApi, type RenderStatus } from "./api";
 import { Background, type BedStatus } from "./Background";
 import { EventPanel } from "./EventPanel";
+import { ImportBar } from "./ImportBar";
 import { NamesBar } from "./NamesBar";
 import { createSaver } from "./saver";
 import { UnmatchedTray } from "./UnmatchedTray";
@@ -64,6 +65,7 @@ export function App() {
 
   const cell = state.cells.find((c) => c.date === selected);
   const openingEvent = state.resolved.opening?.eventId;
+  const diveDays = new Set((state.resolved.dives ?? []).map((d) => d.date));
   const unreviewed = state.resolved.events.filter((r) => !r.reviewed && r.items.length).length;
 
   return (
@@ -80,6 +82,7 @@ export function App() {
           {render.state === "running" ? `Rendering ${Math.round(render.progress * 100)}%` : "Render"}
         </button>
       </header>
+      <ImportBar api={api} onNewFootage={() => api.getState().then(setState, () => {})} />
       {render.state === "done" && <p className="notice">Rendered: {render.output}</p>}
       {render.state === "failed" && <p className="notice error">Render failed: {render.error}</p>}
       {error && <p className="notice error">{error}</p>}
@@ -103,6 +106,7 @@ export function App() {
                   {cover && <img src={api.mediaUrl(cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
                   {r.feature && <span style={{ position: "absolute", right: 2, bottom: 2, width: 7, height: 7, borderRadius: 4, background: "#fff" }} />}
                   {r.event.id === openingEvent && <span style={{ position: "absolute", left: 1, top: -3, fontSize: 13, color: "#ffd34d" }}>★</span>}
+                  {diveDays.has(c.date) && <span style={{ position: "absolute", right: 1, top: -2, fontSize: 10, color: "#5ec8f0" }}>▼</span>}
                 </div>
               );
             }}
@@ -116,7 +120,7 @@ export function App() {
               <h2>Pick a day</h2>
               <p className="sub">
                 Click a square. Coloured squares have events; dimmed ones still use suggested footage. A dot marks events whose name
-                is shown in the fly-over, a star the opening moment.
+                is shown in the fly-over, a star the opening moment, a blue arrow a clip the fly-over dives into.
               </p>
             </div>
           )}

@@ -19,17 +19,19 @@ Change settings before code. Re-render after each change (`npm run render`, or t
 | Small line above the year | `title` |
 | Leave out the rest of the year | `until`: last day shown |
 
-Which events get their name shown during the fly-over, which clip opens the reel, and what plays in each square are chosen in the picker, not here.
+Which events get their name shown during the fly-over, which clip opens the reel (and, by its trim, how long it plays: 1 to 10 s, 2 s untrimmed), which clips the fly-over dives into ("Dive in here"; each adds its trim plus 2.4 s to the reel), and what plays in each square are chosen in the picker, not here.
 
 ## Code (when settings are not enough)
 
 | Want | Where |
 |---|---|
-| Length of opening, pull-back, fade, final strip; how early names come up and go (`captionLead`, `captionClear`) | `SECONDS` in `src/shared/storyboard.ts` |
+| Length of the untrimmed opening, pull-back, fade, final strip; a dive's way down and up (`diveIn`, `diveOut`); how early names come up and go (`captionLead`, `captionClear`) | `SECONDS` in `src/shared/storyboard.ts` |
 | Tilt angle, rows in view, where the fly-over starts | `TILT`, `FLY_ROWS`, `FLY_START_ROW`, `OPEN_ROWS` in `src/shared/storyboard.ts` |
 | Perspective strength, safe areas | `PERSPECTIVE`, `SAFE` in `src/shared/camera.ts` |
 | How long photos and clips play in a square | `PHOTO_SECONDS`, `MAX_CLIP_SECONDS` in `src/reel/SquareMedia.tsx` |
-| Fonts, caption and closing layout, how fast names fade | `src/reel/Overlays.tsx` |
+| Fonts, caption and closing layout, how fast names fade, the name shown during a dive | `src/reel/Overlays.tsx` |
+| Which counts the closing shows (events by kind, countries and their flags, footage, busiest month) | `closingText` in `src/shared/stats.ts`; `closing` in the config replaces them all |
+| Trip flags: size and place | the `flags` block in `src/ui/Grid.tsx`; countries come from each trip's `label` (`src/shared/flags.ts`) |
 | Footage bed under the calendar: curve, depth, how far it reaches, tile size | `BED` in `src/shared/bed.ts` |
 | How see-through empty squares are in the reel (the picker keeps them solid) | `EMPTY` in `src/reel/Reel.tsx` |
 | How grey and dim the footage bed is | `filter` in `src/reel/FootageBed.tsx` |

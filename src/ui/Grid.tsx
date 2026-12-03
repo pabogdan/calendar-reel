@@ -1,6 +1,7 @@
 /** The year grid as plain DOM, shared by the picker and the reel. Seven columns, one row per week. */
 import type { ReactNode } from "react";
 import type { GridCell } from "../shared/cells";
+import { FLAG_FONT, flagEmoji, tripFlags } from "../shared/flags";
 import { outlineSegments } from "../shared/outline";
 
 export const GRID_COLOURS = {
@@ -22,11 +23,13 @@ export type GridProps = {
   monthLabels?: boolean;
   /** Colour of squares with nothing on them; the reel makes them see-through so the footage bed shows. */
   emptyColour?: string;
+  /** A flag for each country a trip's label names, on the corner where the trip starts. */
+  flags?: boolean;
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected, flipped = false, monthLabels = false, emptyColour = GRID_COLOURS.empty }: GridProps) {
+export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSelect, selected, flipped = false, monthLabels = false, emptyColour = GRID_COLOURS.empty, flags = true }: GridProps) {
   const pitch = cellPx + gapPx;
   const rows = Math.max(...cells.map((c) => c.row)) + 1;
   const y = (row: number) => (flipped ? rows - 1 - row : row) * pitch;
@@ -79,6 +82,36 @@ export function Grid({ cells, cellPx, gapPx, renderSquare, outlines = true, onSe
           ))}
         </svg>
       )}
+      {flags &&
+        tripFlags(cells).map((t) => {
+          // On the outline's corner at the trip's first day: its top left, or its bottom left when weeks run upwards.
+          const size = cellPx * 0.38;
+          const cornerY = flipped ? y(t.row) + cellPx + gapPx / 2 : y(t.row) - gapPx / 2;
+          return (
+            <div
+              key={`flag-${t.date}`}
+              className="flag"
+              style={{
+                position: "absolute",
+                left: t.col * pitch - gapPx / 2 - size * 0.6,
+                top: cornerY,
+                transform: "translateY(-50%)",
+                fontSize: size,
+                lineHeight: 1,
+                letterSpacing: size * 0.12,
+                whiteSpace: "nowrap",
+                // Without the flag font, Windows shows a flag's two letters in Segoe UI (its emoji font draws nothing).
+                fontFamily: `"${FLAG_FONT}", "Apple Color Emoji", "Noto Color Emoji", "Segoe UI", sans-serif`,
+                fontWeight: 700,
+                color: "#f0efec",
+                filter: "drop-shadow(0 1px 2px rgba(0, 0, 0, 0.85))",
+                pointerEvents: "none",
+              }}
+            >
+              {t.flags.map(flagEmoji).join("")}
+            </div>
+          );
+        })}
       {monthLabels &&
         cells
           .filter((c) => c.date.endsWith("-01"))

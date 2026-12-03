@@ -2,7 +2,7 @@
 
 Turn a year of concerts, festivals and shows, plus your own photos and videos, into a vertical year-in-review reel.
 
-The reel is built on a contribution-style calendar: one rounded square per day. Every event's square is a tiny window playing that night's footage. The reel opens full screen on one moment, pulls back until it is one square among hundreds, tilts into a slow fly-over of the whole year, fades, and ends on the year as a strip seen from above, every square still playing.
+The reel is built on a contribution-style calendar: one rounded square per day. Every event's square is a tiny window playing that night's footage. The reel opens full screen on one moment, pulls back until it is one square among hundreds, tilts into a slow fly-over of the whole year, dives back into the clips you chose on the way, fades, and ends on the year as a strip seen from above beside the year's counts, every square still playing.
 
 You choose what plays where in a small local picker, then render. Everything runs on your machine; nothing is uploaded.
 
@@ -19,8 +19,8 @@ Then, with [Claude Code](https://claude.com/claude-code) in this folder, ask it 
 
 1. Make a workspace folder outside this repo and write `reel.local.json` here: `{"workspace": "/path/to/workspace"}`.
 2. In the workspace, write `reel.config.json` (`media` folders, `timezone`, `year`) and `events.json` (see below).
-3. `npm run ingest` reads your media and makes small copies for the reel (re-run any time; it only reads new files).
-4. `npm run picker` opens the picker. Pick footage, trim clips, choose highlights and the opening moment, press Render.
+3. `npm run ingest` reads your media and makes small copies for the reel (re-run any time; it only reads new files). It prints how far it is and the time left, and the picker shows the same as a bar while it runs.
+4. `npm run picker` opens the picker. Pick footage, trim clips, choose highlights, the opening moment (its trim sets how long it plays) and clips to dive into, press Render. On a day of a trip, "Make this trip an event" gives the trip's days squares of their own for holiday footage.
 
 `npm run studio` opens Remotion Studio to scrub through the reel; `npm run render` renders without the picker.
 
@@ -32,9 +32,9 @@ Everything personal lives in the workspace, never in this repo.
 |---|---|---|
 | `reel.config.json` | media folders, time zone, year, optional colours, length, tempo, captions, closing text | you |
 | `events.json` | `{date, name, kind, until?, venue?, city?}` per event | you or the `reel-import-events` skill |
-| `trips.json` | optional `{from, to, kind: work/fun/other, label?, timezone?}`, drawn as outlined areas | you |
+| `trips.json` | optional `{from, to, kind: work/fun/other, label?, timezone?}`, drawn as outlined areas; a label naming countries ("Chile and Peru") puts their flags on the trip | you |
 | `media.json` | every photo and video found, with capture time and proxies | `npm run ingest` |
-| `picks.json` | what plays in each square, trims, highlights, opening, hidden items | the picker |
+| `picks.json` | what plays in each square, trims, highlights, opening, dives, hidden items | the picker |
 
 JSON Schemas for all of them are in [`schema/`](schema/). There are no money fields, and imports drop any they find.
 
@@ -55,6 +55,8 @@ Footage is matched to events by capture time (EXIF, video metadata, the file nam
 ## Licences
 
 This repo: MIT. It renders with Remotion, whose licence is free for individuals and for companies of up to three people; larger companies need a [company licence](https://www.remotion.pro/license).
+
+Flags are drawn with [Twemoji](https://github.com/jdecked/twemoji)'s country flags (graphics CC-BY 4.0), from the `country-flag-emoji-polyfill` package, because Windows has no flag emoji of its own.
 
 No music is included. Add a track in Instagram; set `tempo` in the config to cut on its beat.
 

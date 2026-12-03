@@ -107,3 +107,33 @@ test("a bed folder that does not exist is reported missing straight away, before
     srv.close();
   }
 });
+
+describe.skipIf(!hasFfmpeg)("reading bed stills, with progress", () => {
+  const root = mkdtempSync(join(tmpdir(), "reel-bed-progress-"));
+  const folder = join(root, "Trips");
+
+  beforeAll(() => {
+    mkdirSync(folder, { recursive: true });
+    for (const [n, c] of [["20260412_101500.png", "red"], ["20260601_120000.png", "blue"], ["20230601_120000.png", "green"]]) still(join(folder, n), c);
+    writeFileSync(join(folder, "notes.txt"), "not footage");
+    writeFileSync(join(root, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  }, 60_000);
+
+  test("progress counts every photo and video in the folders, and ends with all of them done", async () => {
+    const seen: { done: number; total: number }[] = [];
+    await scanBed({ root }, [folder], { onProgress: (p) => seen.push(p) });
+    expect(seen[0]).toEqual({ done: 0, total: 3 });
+    expect(seen.at(-1)).toEqual({ done: 3, total: 3 });
+  }, 60_000);
+
+  test("files the import already found to be from another year get no still", async () => {
+    const { statSync } = await import("node:fs");
+    const { idOf } = await import("../src/ingest/importFile");
+    const old = join(folder, "20230601_120000.png");
+    const st = statSync(old);
+    writeFileSync(join(root, "elsewhere.json"), JSON.stringify({ [idOf(old, st.size, st.mtimeMs)]: 2023 }));
+    writeFileSync(join(root, "bed.json"), "[]");
+    const { items } = await scanBed({ root }, [folder]);
+    expect(items.map((b) => b.path).sort()).toEqual([join(folder, "20260412_101500.png"), join(folder, "20260601_120000.png")]);
+  }, 60_000);
+});

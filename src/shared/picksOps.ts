@@ -1,6 +1,6 @@
 /** The edits the picker makes. Each returns new picks and leaves its input untouched. */
 import type { ResolvedEvent } from "./resolve";
-import type { Event, EventPicks, ItemRef, Picks } from "./schema";
+import { eventId, type Event, type EventPicks, type ItemRef, type Picks, type Trip } from "./schema";
 
 const withEvent = (picks: Picks, id: string, value: EventPicks): Picks => ({ ...picks, events: { ...picks.events, [id]: value } });
 
@@ -125,7 +125,21 @@ export function hideMedia(picks: Picks, mediaId: string): Picks {
     ]),
   );
   const next = { ...picks, events, hidden: picks.hidden.includes(mediaId) ? picks.hidden : [...picks.hidden, mediaId] };
-  return picks.opening?.media === mediaId ? setOpening(next, undefined) : next;
+  const shown = picks.opening?.media === mediaId ? setOpening(next, undefined) : next;
+  return picks.dives?.some((d) => d.media === mediaId) ? toggleDive(shown, { media: mediaId }) : shown;
+}
+
+/** Dives into the clip on the way, with its trim; when it is already dived into, stops doing so. */
+export function toggleDive(picks: Picks, ref: ItemRef): Picks {
+  const { dives = [], ...rest } = picks;
+  const next = dives.some((d) => d.media === ref.media) ? dives.filter((d) => d.media !== ref.media) : [...dives, ref];
+  return next.length ? { ...rest, dives: next } : rest;
+}
+
+/** Keeps a dive's trim the same as its clip's in the square. */
+export function setDiveTrim(picks: Picks, mediaId: string, inS: number, outS: number): Picks {
+  if (!picks.dives?.some((d) => d.media === mediaId)) return picks;
+  return { ...picks, dives: picks.dives.map((d) => (d.media === mediaId ? { media: mediaId, in: inS, out: outS } : d)) };
 }
 
 export function unhideMedia(picks: Picks, mediaId: string): Picks {
@@ -134,4 +148,12 @@ export function unhideMedia(picks: Picks, mediaId: string): Picks {
 
 export function addEvent(picks: Picks, event: Event): Picks {
   return picks.added.some((e) => e.id === event.id) ? picks : { ...picks, added: [...picks.added, event] };
+}
+
+/** A trip as one event over its days in the reel's year, so each day shows what was filmed then. Add it with addEvent. */
+export function tripEvent(trip: Trip, year: number): Event {
+  const date = trip.from < `${year}-01-01` ? `${year}-01-01` : trip.from;
+  const until = trip.to > `${year}-12-31` ? `${year}-12-31` : trip.to;
+  const name = trip.label ?? "Trip";
+  return { id: eventId({ date, name }), date, ...(until > date ? { until } : {}), name, kind: "trip" };
 }
