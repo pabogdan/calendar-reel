@@ -18,6 +18,7 @@ Check a render with `ffprobe -v error -show_entries stream=width,height,r_frame_
 | A square is plain colour where footage was expected | The event has no picked or matched footage, or its media was hidden or deleted (the picker lists warnings at the top). Run `npm run ingest` if files were added. |
 | `status code of 404` for `/media/...` | Proxies are missing: a workspace was moved or `proxies/` deleted. Delete `media.json` and run ingest again. |
 | The opening looks soft | The full-size copy could not be made (ffmpeg error on the original). Check the original plays; the reel falls back to the 720 px copy. |
+| `Only ... GB free on C:\`, or mid-render: a `delayRender()` timeout fetching `localhost:3001/proxy`, `ENOSPC`, `ERR_INSUFFICIENT_RESOURCES`, `Compositor error: No such file or directory`, `Compositor exited with signal SIGKILL` | The drive with the system's temporary folder is full. Free space there. Renders that crashed or were stopped can leave `remotion-*` and `puppeteer_dev_chrome_profile-*` folders in the temporary folder; when no render is running they can all be deleted. |
 | Out of memory or crashes on big years | Lower Remotion's concurrency: set `concurrency: 2` in `renderMedia` in `src/server/render.ts`. |
 
 Before posting, watch the whole render once (see `reel-privacy`).
