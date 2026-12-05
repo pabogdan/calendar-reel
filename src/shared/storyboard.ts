@@ -15,8 +15,11 @@ export type Clip = ItemRef & { eventId: string; date: string };
  * there when the clip has played, and back where it left off.
  */
 export type Shot = { type: ShotType; start: number; frames: number; keys: { frame: number; camera: Camera }[]; clip?: Clip };
-/** An event name on screen from `start` (absolute frame) for `frames`, beside its week `row`, on one side of the screen. */
-export type Caption = { start: number; frames: number; text: string; row: number; side: "left" | "right" };
+/**
+ * An event name on screen from `start` (absolute frame) for `frames`, beside its week `row`, on one side of the screen.
+ * `kind`: the event's kind, whose colour marks the name.
+ */
+export type Caption = { start: number; frames: number; text: string; kind: string; row: number; side: "left" | "right" };
 export type Storyboard = { fps: number; totalFrames: number; rows: number; shots: Shot[]; captions: Caption[] };
 
 export const TILT = 55;         // degrees the calendar leans away while flying: lower looks more from above, so squares read better
@@ -132,10 +135,10 @@ function onScreen(c: Caption, flying: { a: number; b: number; shot: Shot }[], mi
  */
 function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, rows: number, frames: number,
   shotStart: number, f: (s: number) => number): Caption[] {
-  const stops = new Map<number, { name: string; col: number }>();
+  const stops = new Map<number, { name: string; kind: string; col: number }>();
   for (const r of resolved.events.filter((r) => r.feature)) {
     const cell = cellOfDate.get(r.event.date);
-    if (cell && !stops.has(cell.row)) stops.set(cell.row, { name: r.event.name, col: cell.col });
+    if (cell && !stops.has(cell.row)) stops.set(cell.row, { name: r.event.name, kind: r.event.kind, col: cell.col });
   }
   const end = rows - 0.5;
   const out: Caption[] = [];
@@ -145,7 +148,7 @@ function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, 
     const start = Math.max(shotStart, pass - f(SECONDS.captionLead));
     const stop = pass - f(SECONDS.captionClear);
     if (stop - start < f(SECONDS.captionMin)) continue;
-    const { name, col } = stops.get(row)!;
+    const { name, kind, col } = stops.get(row)!;
     const preferred: Caption["side"] = col < 3 || (col === 3 && out.length % 2 === 0) ? "left" : "right";
     const other: Caption["side"] = preferred === "left" ? "right" : "left";
     const busy = (side: Caption["side"]) => out.find((c) => c.side === side && c.start + c.frames > start);
@@ -156,7 +159,7 @@ function flyoverCaptions(resolved: Resolved, cellOfDate: Map<string, GridCell>, 
       if (start - occupant.start < f(SECONDS.captionMin)) continue;
       occupant.frames = start - occupant.start;
     }
-    out.push({ start, frames: stop - start, text: name, row, side });
+    out.push({ start, frames: stop - start, text: name, kind, row, side });
   }
   return out;
 }

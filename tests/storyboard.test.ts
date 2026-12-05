@@ -59,6 +59,10 @@ test("a name comes up 3.7 s before its week passes and is gone 0.4 s before", ()
   expect(c.start + c.frames).toBe(238 - 12);
 });
 
+test("a name carries its event's kind, so it can be marked in that kind's colour", () => {
+  expect(board(3).captions.find((c) => c.text === "E2")!.kind).toBe("concert");
+});
+
 test("a name in the first weeks is dropped rather than flashed", () => {
   // E0 (15 January) is passed at the very start; E1 (15 February, row 6) still gets 32 frames
   const caps = board(3).captions;

@@ -79,7 +79,7 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
         />
       </div>
       {dive?.clip && <DiveTitle text={byId.get(dive.clip.eventId)?.event.name ?? ""} local={frame - dive.start} shot={dive} />}
-      {cam.shot === "flyover" && <Caption captions={sb.captions} frame={frame} place={(row) => projectRow(cam, { width, height }, sb.rows, row)} />}
+      {cam.shot === "flyover" && <Caption captions={sb.captions} colours={data.config.kinds} frame={frame} place={(row) => projectRow(cam, { width, height }, sb.rows, row)} />}
       {cam.shot === "strip" && (
         <Closing text={data.closing} title={data.config.title} local={frame - strip.start}
           stripWidth={(7 * PITCH * (height - 600)) / (strip.keys[0].camera.rowsVisible * PITCH)} />

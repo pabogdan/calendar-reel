@@ -9,7 +9,7 @@ const FONT = `"${FLAG_FONT}", "Segoe UI", "Helvetica Neue", Arial, "Segoe UI Emo
 const SHADOW = "0 2px 18px rgba(0,0,0,.85)";
 
 /** Names sit this far from the screen edge, and wrap within this share of the width. */
-export const CAPTION_EDGE = 48;
+export const CAPTION_EDGE = 36;
 export const CAPTION_MAX_WIDTH = 0.45;
 const FADE_IN = 0.9;
 const FADE_OUT = 0.7;
@@ -22,21 +22,31 @@ export function captionOpacity(local: number, frames: number, fps: number): numb
   return interpolate(local, [0, inF * k, frames - outF * k, frames], [0, 1, 1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
 }
 
+/** Behind each name: dark enough to read white over any footage, light enough to keep the calendar in view. */
+const BACKING = "rgba(12, 12, 12, 0.62)";
+
 /**
  * Event names during the fly-over: each at the left or right edge of the screen, level with its week (`place` gives
- * the week's height on screen at this frame), wrapping towards the middle.
+ * the week's height on screen at this frame), wrapping towards the middle. Each sits on a dark backing, so it reads over
+ * squares, trip outlines and month labels alike, with a stripe in its kind's colour (`colours`) on the outer edge.
  */
-export function Caption({ captions, frame, place }: { captions: CaptionT[]; frame: number; place: (row: number) => { y: number } }) {
+export function Caption({ captions, frame, place, colours = {} }: {
+  captions: CaptionT[]; frame: number; place: (row: number) => { y: number }; colours?: Record<string, string>;
+}) {
   const { fps } = useVideoConfig();
   return (
     <>
       {captions.filter((c) => frame >= c.start && frame < c.start + c.frames).map((c) => {
         const opacity = captionOpacity(frame - c.start, c.frames, fps);
-        const side = c.side === "left" ? { left: CAPTION_EDGE, textAlign: "left" as const } : { right: CAPTION_EDGE, textAlign: "right" as const };
+        const stripe = `8px solid ${colours[c.kind] ?? "#888"}`;
+        const side = c.side === "left"
+          ? { left: CAPTION_EDGE, textAlign: "left" as const, borderLeft: stripe }
+          : { right: CAPTION_EDGE, textAlign: "right" as const, borderRight: stripe };
         return (
           <div key={`${c.start}:${c.text}`} style={{ position: "absolute", top: place(c.row).y, transform: "translateY(-50%)",
             maxWidth: `${CAPTION_MAX_WIDTH * 100}%`, ...side, opacity, color: "#fff", fontFamily: FONT, fontSize: 46, fontWeight: 800, lineHeight: 1.08,
-            textShadow: SHADOW }}>
+            background: BACKING, padding: "8px 18px 10px", borderRadius: 14, boxShadow: "0 4px 24px rgba(0,0,0,.45)",
+            textShadow: "0 1px 4px rgba(0,0,0,.6)" }}>
             {c.text}
           </div>
         );

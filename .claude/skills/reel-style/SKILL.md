@@ -30,7 +30,7 @@ Which events get their name shown during the fly-over, which clip opens the reel
 | Tilt angle, rows in view, where the fly-over starts | `TILT`, `FLY_ROWS`, `FLY_START_ROW`, `OPEN_ROWS` in `src/shared/storyboard.ts` |
 | Perspective strength, safe areas | `PERSPECTIVE`, `SAFE` in `src/shared/camera.ts` |
 | How long photos and clips play in a square | `PHOTO_SECONDS`, `MAX_CLIP_SECONDS` in `src/reel/SquareMedia.tsx` |
-| Fonts, caption and closing layout, how fast names fade, the name shown during a dive | `src/reel/Overlays.tsx` |
+| Fonts, caption and closing layout, how fast names fade, the name shown during a dive; the dark backing behind each name (`BACKING`) and its stripe in the kind's colour | `src/reel/Overlays.tsx` |
 | Which counts the closing shows (events by kind, countries and their flags, footage, busiest month) | `closingText` in `src/shared/stats.ts`; `closing` in the config replaces them all |
 | Trip flags: size and place | the `flags` block in `src/ui/Grid.tsx`; countries come from each trip's `label` (`src/shared/flags.ts`) |
 | Footage bed under the calendar: curve, depth, how far it reaches, tile size | `BED` in `src/shared/bed.ts` |
