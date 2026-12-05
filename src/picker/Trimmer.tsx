@@ -1,9 +1,10 @@
 /** In and out points for a clip: two sliders, plus buttons that take the video's current position. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
-type Props = { src: string; poster?: string; duration: number; value: [number, number]; onChange: (v: [number, number]) => void };
+/** `style`: on the video, e.g. to turn footage stored the wrong way round. */
+type Props = { src: string; poster?: string; duration: number; value: [number, number]; onChange: (v: [number, number]) => void; style?: CSSProperties };
 
-export function Trimmer({ src, poster, duration, value, onChange }: Props) {
+export function Trimmer({ src, poster, duration, value, onChange, style }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const [draft, setDraft] = useState(value);
   // A phone clip's playable copy is made the first time it is played, which takes a few seconds: say so meanwhile.
@@ -22,6 +23,7 @@ export function Trimmer({ src, poster, duration, value, onChange }: Props) {
         ref={video}
         src={src}
         poster={poster}
+        style={style}
         controls
         muted
         preload="metadata"

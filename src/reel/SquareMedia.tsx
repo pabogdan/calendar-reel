@@ -2,8 +2,11 @@
 import { Img, Loop, OffthreadVideo, Sequence, useVideoConfig } from "remotion";
 import type { ItemRef } from "../shared/schema";
 import type { ReelMedia } from "../server/state";
+import { turnTransform } from "../shared/rotation";
 
-const COVER = { width: "100%", height: "100%", objectFit: "cover" } as const;
+const COVER = { width: "100%", height: "100%", objectFit: "cover", display: "block" } as const;   // block: an inline picture leaves a gap under it, which a turn moves to its side
+/** Fills the square, turned the way the owner set it (a quarter turn fits a square exactly). */
+const cover = (m: ReelMedia) => (m.turn ? { ...COVER, transform: turnTransform(m.turn) } : COVER);
 const PHOTO_SECONDS = 1;
 const MAX_CLIP_SECONDS = 3;
 
@@ -29,10 +32,10 @@ export function SquareMedia({ items, media, frame, seed }: { items: ItemRef[]; m
   const total = list.reduce((n, s) => n + s.frames, 0);
   let pos = (frame + (seedOf(seed) % total)) % total;
   const seg = list.find((s) => (pos < s.frames ? true : ((pos -= s.frames), false)))!;
-  if (seg.m.type === "photo" || !seg.m.small) return <Img src={seg.m.thumb} style={COVER} />;
+  if (seg.m.type === "photo" || !seg.m.small) return <Img src={seg.m.thumb} style={cover(seg.m)} />;
   return (
     <Sequence from={frame - pos} durationInFrames={seg.frames} layout="none">
-      <OffthreadVideo src={seg.m.small} trimBefore={Math.round((seg.ref.in ?? 0) * fps)} muted style={COVER} />
+      <OffthreadVideo src={seg.m.small} trimBefore={Math.round((seg.ref.in ?? 0) * fps)} muted style={cover(seg.m)} />
     </Sequence>
   );
 }
@@ -46,7 +49,7 @@ export function ClipMedia({ item, media, lead = 0, volume }: { item: ItemRef; me
   const { fps } = useVideoConfig();
   const m = media[item.media];
   if (!m) return null;
-  if (m.type === "photo") return <Img src={m.large ?? m.thumb} style={COVER} />;
+  if (m.type === "photo") return <Img src={m.large ?? m.thumb} style={cover(m)} />;
   const start = Math.max(0, (item.in ?? 0) - lead);
   const length = Math.max(fps, Math.round(((item.out ?? m.duration ?? 4) - start) * fps));
   // The full-size copy covers one window of the clip; another window of the same clip plays from the smaller copy.
@@ -54,7 +57,7 @@ export function ClipMedia({ item, media, lead = 0, volume }: { item: ItemRef; me
   return (
     <Loop durationInFrames={length} layout="none">
       <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)}
-        muted={volume === undefined} volume={volume ?? 0} style={COVER} />
+        muted={volume === undefined} volume={volume ?? 0} style={cover(m)} />
     </Loop>
   );
 }

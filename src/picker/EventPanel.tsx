@@ -4,8 +4,9 @@ import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { coverForDay, itemsForDay } from "../shared/days";
+import { turnOf, turnTransform } from "../shared/rotation";
 import { clipSeconds } from "../shared/storyboard";
-import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, review, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
+import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, review, rotateMedia, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
 import { eventId, type ItemRef, type MediaItem, type Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor, nearby } from "./candidates";
@@ -31,6 +32,8 @@ export const dayLabel = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 
 export function EventPanel({ state, cell, api, save }: Props) {
+  /** Footage turned the way the owner set it; `aspect` for a box shaped like the footage rather than a square. */
+  const turned = (id: string, aspect?: number) => ({ transform: turnTransform(turnOf(state.picks, id), aspect) });
   const [tab, setTab] = useState(0);
   const [day, setDay] = useState(cell.date);
   const [widen, setWiden] = useState(false);
@@ -93,7 +96,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
         <div className="thumbs">
           {around.map((m) => (
             <div key={m.id} className="thumb" title={`${m.path}\n${m.takenAt}`}>
-              <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
+              <img src={api.mediaUrl(m.id, "thumb")} style={turned(m.id)} alt="" loading="lazy" />
               <span className="badge">{dayLabel(nightDate(m.takenAt, state.config.nightEndsAt))}{m.type === "video" ? ` ▶ ${m.duration?.toFixed(0)}s` : ""}</span>
               <div style={{ position: "absolute", bottom: 4, left: 4 }}>
                 <button onClick={() => save((p) => hideMedia(p, m.id))} title="Leave it out of the reel everywhere">Hide</button>
@@ -245,11 +248,12 @@ export function EventPanel({ state, cell, api, save }: Props) {
               src={api.mediaUrl(shownMedia.id, "large")}
               poster={api.mediaUrl(shownMedia.id, "thumb")}
               duration={shownMedia.duration}
+              style={turned(shownMedia.id, shownMedia.width / shownMedia.height)}
               value={[shown.in ?? 0, shown.out ?? shownMedia.duration]}
               onChange={([a, b]) => trim(shownMedia.id, a, b, shownMedia.duration!)}
             />
           ) : (
-            <img src={api.mediaUrl(shownMedia.id, "large")} alt="" />
+            <img src={api.mediaUrl(shownMedia.id, "large")} style={turned(shownMedia.id, shownMedia.width / shownMedia.height)} alt="" />
           )}
         </div>
       )}
@@ -284,13 +288,14 @@ export function EventPanel({ state, cell, api, save }: Props) {
               onDragOver={(e) => e.preventDefault()}
               onDrop={() => dragging !== undefined && dragging !== n && save((p) => moveItem(review(p, r), r.event.id, dragging, n, at))}
             >
-              <img src={api.mediaUrl(m.id, "thumb")} alt="" />
+              <img src={api.mediaUrl(m.id, "thumb")} style={turned(m.id)} alt="" />
               <div>
                 <div>
                   {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"}
                   {m.timeSource === "assigned" ? " · added by hand" : ` · ${m.takenAt.slice(11, 16)}`}
                   {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
                   {coverId === m.id && <span className="cover-mark"> · cover</span>}
+                  {turnOf(state.picks, m.id) > 0 && <span className="muted"> · turned {turnOf(state.picks, m.id)}°</span>}
                   {isOpening(m.id) && <span style={{ color: "#ffd34d" }} title="The opening plays its trimmed part (1 to 10 s), or 2 s untrimmed"> · opening, {clipSeconds(item, 2).toFixed(1)} s</span>}
                   {isDive(m.id) && <span style={{ color: "#5ec8f0" }} title="A dive plays its trimmed part (1 to 10 s), or 3 s untrimmed"> · dived into, {clipSeconds(item, 3).toFixed(1)} s</span>}
                   {m.timeSource === "file-date" && <span style={{ color: "#e0a030" }}> · date from file</span>}
@@ -311,6 +316,8 @@ export function EventPanel({ state, cell, api, save }: Props) {
                       {isDive(m.id) ? "No dive" : "Dive in here"}
                     </button>
                   )}
+                  <button onClick={() => save((p) => rotateMedia(p, m.id, -90))} title="Turn it a quarter turn anticlockwise, everywhere it is shown">⟲</button>
+                  <button onClick={() => save((p) => rotateMedia(p, m.id, 90))} title="Turn it a quarter turn clockwise, everywhere it is shown">⟳</button>
                   <button onClick={() => save((p) => toggleItem(p, r, m.id, at))}>Remove</button>
                   <button onClick={() => save((p) => hideMedia(p, m.id))} title="Leave it out of the reel everywhere">Hide</button>
                   <button onClick={() => void navigator.clipboard?.writeText(m.path)}>Copy path</button>
@@ -359,7 +366,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
           <div key={m.id} className={`thumb${order.has(m.id) ? " picked" : ""}${anchor?.media === m.id ? " anchor" : ""}`}
             onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClick={(e) => clickFootage(m, e.shiftKey)}
             title={`${m.path}\n${m.takenAt}`}>
-            <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
+            <img src={api.mediaUrl(m.id, "thumb")} style={turned(m.id)} alt="" loading="lazy" />
             <span className="badge">{m.type === "video" ? `▶ ${m.duration?.toFixed(0)}s` : m.takenAt.slice(11, 16)}</span>
             {order.has(m.id) && <span className="num">{order.get(m.id)}</span>}
             {m.timeSource === "file-date" && <span className="warn">date from file</span>}

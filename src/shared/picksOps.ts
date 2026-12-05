@@ -194,3 +194,12 @@ export function removeBackdrop(picks: Picks): Picks {
   const { backdrop: _, ...rest } = picks;
   return rest;
 }
+
+/** Turns a photo or clip a quarter turn clockwise (`by` 90) or anticlockwise (-90), everywhere it is shown. */
+export function rotateMedia(picks: Picks, mediaId: string, by: 90 | -90): Picks {
+  const { [mediaId]: current = 0, ...others } = picks.rotations ?? {};
+  const turn = (((current + by) % 360) + 360) % 360;
+  const rotations = turn ? { ...others, [mediaId]: turn as 90 | 180 | 270 } : others;
+  const { rotations: _, ...rest } = picks;
+  return Object.keys(rotations).length ? { ...rest, rotations } : rest;
+}

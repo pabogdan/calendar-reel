@@ -4,6 +4,7 @@ import type { BedReach } from "../shared/bed";
 import { bedPool } from "../shared/bedPool";
 import { buildCells, type GridCell } from "../shared/cells";
 import { nightDate } from "../shared/dates";
+import { turnOf, type Turn } from "../shared/rotation";
 import { matchMedia, type MatchResult } from "../shared/match";
 import { resolvePicks, type Resolved } from "../shared/resolve";
 import { BedItem, Config, EMPTY_PICKS, MediaItem, parseEvents, Picks, Trip, type Event } from "../shared/schema";
@@ -46,7 +47,11 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
   return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings, bed };
 }
 
-export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; hqEnd?: number; thumb: string };
+/** `turn`: clockwise degrees the owner turned it by in the picker. */
+export type ReelMedia = {
+  type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; hqEnd?: number;
+  thumb: string; turn?: Turn;
+};
 /** The background video as the reel plays it: where it is, its loop's length, how strongly it shows, and whether the bed is over it. */
 export type ReelBackdrop = { url: string; duration: number; strength: number; bed: boolean };
 /**
@@ -80,6 +85,7 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
         hqStart: hq.get(m.id)?.start,
         hqEnd: hq.get(m.id)?.end,
         thumb: url(m.id, "thumb"),
+        ...(turnOf(state.picks, m.id) ? { turn: turnOf(state.picks, m.id) } : {}),
       },
     ]),
   );

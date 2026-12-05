@@ -1,4 +1,5 @@
 /** Footage from days without an event: make an event from it, or hide it. Hidden footage can come back from here. */
+import { turnOf, turnTransform } from "../shared/rotation";
 import type { State } from "../server/state";
 import { nightDate } from "../shared/dates";
 import { addEvent, hideMedia, unhideMedia } from "../shared/picksOps";
@@ -30,7 +31,7 @@ export function UnmatchedTray({ state, api, save }: Props) {
       <div className="thumbs">
         {loose.map((m) => (
           <div key={m.id} className="thumb" title={`${m.path}\n${m.takenAt}`}>
-            <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
+            <img src={api.mediaUrl(m.id, "thumb")} style={{ transform: turnTransform(turnOf(state.picks, m.id)) }} alt="" loading="lazy" />
             <span className="badge">{nightDate(m.takenAt, state.config.nightEndsAt)}</span>
             {m.timeSource === "file-date" && <span className="warn" style={{ bottom: 40 }}>date from file</span>}
             <div style={{ position: "absolute", bottom: 4, left: 4, right: 4, display: "flex", gap: 4 }}>
@@ -46,7 +47,7 @@ export function UnmatchedTray({ state, api, save }: Props) {
           <div className="thumbs">
             {hiddenItems.map((m) => (
               <div key={m.id} className="thumb" style={{ opacity: 0.6 }}>
-                <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
+                <img src={api.mediaUrl(m.id, "thumb")} style={{ transform: turnTransform(turnOf(state.picks, m.id)) }} alt="" loading="lazy" />
                 <div style={{ position: "absolute", bottom: 4, left: 4 }}>
                   <button onClick={() => save((p) => unhideMedia(p, m.id))}>Unhide</button>
                 </div>

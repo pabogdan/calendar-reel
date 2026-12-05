@@ -237,6 +237,17 @@
             "from"
           ],
           "additionalProperties": false
+        },
+        "rotations": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "enum": [
+              90,
+              180,
+              270
+            ]
+          }
         }
       },
       "additionalProperties": false

@@ -6,6 +6,7 @@ import { nightDate } from "../shared/dates";
 import { coverForDay } from "../shared/days";
 import { Grid } from "../ui/Grid";
 import { formatDuration } from "../shared/renderTime";
+import { turnOf, turnTransform } from "../shared/rotation";
 import { createApi, type RenderStatus } from "./api";
 import { Background, type BedStatus } from "./Background";
 import { EventPanel } from "./EventPanel";
@@ -133,7 +134,7 @@ export function App() {
               const cover = coverForDay(r, c.date, dayOf, (id) => mediaById.get(id)?.type === "photo");
               return (
                 <div style={{ width: "100%", height: "100%", position: "relative", opacity: r.reviewed || !r.items.length ? 1 : 0.55 }}>
-                  {cover && <img src={api.mediaUrl(cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+                  {cover && <img src={api.mediaUrl(cover, "thumb")} style={{ width: "100%", height: "100%", objectFit: "cover", transform: turnTransform(turnOf(state.picks, cover)) }} />}
                   {r.feature && <span style={{ position: "absolute", right: 2, bottom: 2, width: 7, height: 7, borderRadius: 4, background: "#fff" }} />}
                   {r.event.id === openingEvent && <span style={{ position: "absolute", left: 1, top: -3, fontSize: 13, color: "#ffd34d" }}>★</span>}
                   {diveDays.has(c.date) && <span style={{ position: "absolute", right: 1, top: -2, fontSize: 10, color: "#5ec8f0" }}>▼</span>}

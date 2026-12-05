@@ -164,6 +164,8 @@ export const Picks = z.object({
     reach: z.enum(["week", "season", "year"]).default("week"),
   }).optional(),
   backdrop: Backdrop.optional(),
+  /** Footage stored the wrong way round, by media id: clockwise degrees to turn it, wherever it is shown. */
+  rotations: z.record(z.union([z.literal(90), z.literal(180), z.literal(270)])).optional(),
 });
 export type Picks = z.infer<typeof Picks>;
 

@@ -53,7 +53,8 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
     <AbsoluteFill style={{ background: BACKGROUND, overflow: "hidden" }}>
       {data.backdrop && <Backdrop {...data.backdrop} />}
       <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transformStyle: "preserve-3d", transform: cameraTransform(cam, { width, height }, sb.rows, flipped) }}>
-        {showBed && <FootageBed tiles={bedTiles(cam.row, sb.rows, footage, gridWidth)} thumbOf={(id) => data.bed?.[id]?.thumb ?? data.media[id].thumb} />}
+        {showBed && <FootageBed tiles={bedTiles(cam.row, sb.rows, footage, gridWidth)} thumbOf={(id) => data.bed?.[id]?.thumb ?? data.media[id].thumb}
+          turnOf={(id) => (data.bed?.[id] ? 0 : data.media[id]?.turn ?? 0)} />}
         <Grid
           cells={data.cells}
           cellPx={BASE.cellPx}
