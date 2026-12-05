@@ -17,7 +17,7 @@ Change settings before code. Re-render after each change (`npm run render`, or t
 | No event names during the fly-over | `captions: false` |
 | A silent reel (the opening and dives are heard by default) | `sound: false` |
 | Own closing line | `closing`: replaces "2026 · 12 events · ..." |
-| Small line above the year | `title` |
+| Small line above the year on the closing screen (none when unset) | `title` |
 | Leave out the rest of the year | `until`: last day shown |
 
 Which events get their name shown during the fly-over, which clip opens the reel (and, by its trim, how long it plays: 1 to 10 s, 2 s untrimmed), which clips the fly-over dives into ("Dive in here"; each adds its trim plus 2.4 s to the reel), and what plays in each square are chosen in the picker, not here.
@@ -30,6 +30,7 @@ Which events get their name shown during the fly-over, which clip opens the reel
 | Tilt angle, rows in view, where the fly-over starts | `TILT`, `FLY_ROWS`, `FLY_START_ROW`, `OPEN_ROWS` in `src/shared/storyboard.ts` |
 | Perspective strength, safe areas | `PERSPECTIVE`, `SAFE` in `src/shared/camera.ts` |
 | How long photos and clips play in a square | `PHOTO_SECONDS`, `MAX_CLIP_SECONDS` in `src/reel/SquareMedia.tsx` |
+| Where the closing strip sits and how much of the height it takes | `CLOSING` in `src/shared/camera.ts` |
 | Fonts, caption and closing layout, how fast names fade, the name shown during a dive; the dark backing behind each name (`BACKING`) and its stripe in the kind's colour | `src/reel/Overlays.tsx` |
 | Which counts the closing shows (events by kind, countries and their flags, footage, busiest month) | `closingText` in `src/shared/stats.ts`; `closing` in the config replaces them all |
 | Trip flags: size and place | the `flags` block in `src/ui/Grid.tsx`; countries come from each trip's `label` (`src/shared/flags.ts`) |

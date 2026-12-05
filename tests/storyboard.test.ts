@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { closingCamera } from "../src/shared/camera";
 import { buildCells } from "../src/shared/cells";
 import type { Resolved } from "../src/shared/resolve";
 import { buildStoryboard, TILT } from "../src/shared/storyboard";
@@ -102,10 +103,11 @@ test("without an opening the reel starts with the flyover", () => {
   expect(sb.totalFrames).toBe(1050);
 });
 
-test("the strip is seen from straight above with the whole year in view", () => {
+test("the strip is seen from straight above with the whole year in view, on the right of the frame", () => {
   const strip = board(4).shots.at(-1)!;
   expect(strip.frames).toBe(180);   // six seconds: time to read the counts beside it
-  expect(strip.keys[0].camera).toMatchObject({ tilt: 0, row: 26.5, col: 3.5 });
+  expect(strip.keys[0].camera).toEqual(closingCamera(53, { width: 1080, height: 1920 }));
+  expect(strip.keys[0].camera.tilt).toBe(0);
 });
 
 test("at 120 bpm with the first beat at 0.1 s every later shot starts on a beat", () => {

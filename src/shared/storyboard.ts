@@ -2,6 +2,7 @@
  * The shot list: opening clip, pull back and tilt, fly over the year (diving into chosen clips on the way), fade, the
  * year as a strip from above. Camera positions are in cell units: (row + 0.5, col + 0.5) is the centre of a cell.
  */
+import { closingCamera } from "./camera";
 import type { GridCell } from "./cells";
 import type { Resolved } from "./resolve";
 import type { Config, ItemRef } from "./schema";
@@ -59,7 +60,7 @@ export function buildStoryboard(resolved: Resolved, cells: GridCell[], config: C
   const flight = (at: number) => Math.round((flyFrames * (at - FLY_START_ROW)) / (end - FLY_START_ROW));
   const flyAt = (row: number): Camera => ({ row, col: 3.5, rowsVisible: FLY_ROWS, tilt: TILT });
   const openCam: Camera = { row: (openingCell?.row ?? 0) + 0.5, col: (openingCell?.col ?? 3) + 0.5, rowsVisible: OPEN_ROWS, tilt: 0 };
-  const stripCam: Camera = { row: rows / 2, col: 3.5, rowsVisible: rows + 1, tilt: 0 };
+  const stripCam = closingCamera(rows, config.output);
   const still = (c: Camera, n: number) => [{ frame: 0, camera: c }, { frame: n, camera: c }];
 
   const plan: Planned[] = [];

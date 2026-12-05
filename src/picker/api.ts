@@ -23,6 +23,12 @@ export function createApi(base = "") {
     startRender: () => call<RenderStatus>("/api/render", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
     renderStatus: () => call<RenderStatus>("/api/render"),
     cancelRender: () => call<RenderStatus>("/api/render/cancel", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }),
+    /** The closing screen as the export would show it, rendered now: an object URL for an <img> (revoke it when done). */
+    closingPreview: async () => {
+      const res = await fetch(`${base}/api/preview/closing.png`);
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `${res.status} ${res.statusText}`);
+      return URL.createObjectURL(await res.blob());
+    },
     getBed: () => call<{ items: BedItem[]; missing: string[]; scanning: boolean; progress?: { done: number; total: number } }>("/api/bed"),
     getIngest: () => call<{ progress?: IngestProgress; stale?: boolean }>("/api/ingest"),
     /** The clips on screen, most likely played first: the server makes their playable copies next. */

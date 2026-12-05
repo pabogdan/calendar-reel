@@ -6,8 +6,8 @@ import { join } from "node:path";
 import { findWorkspace } from "../shared/workspace";
 import { createApp } from "./app";
 import { pastedDir } from "./pasted";
-import { studioCommand, viteBuildCommand } from "./commands";
-import { ENTRY, renderReel } from "./render";
+import { pickerStale, studioCommand, viteBuildCommand } from "./commands";
+import { ENTRY, renderReel, renderReelStill } from "./render";
 
 const command = process.argv[2] ?? "picker";
 const port = Number(process.env.REEL_PORT ?? 5170);
@@ -17,7 +17,7 @@ const ws = findWorkspace(process.cwd());
 function start(): Promise<Server> {
   // The picker and Studio make the reel's video copies ahead, while idle; a render makes what it needs first anyway.
   const background = command !== "render";
-  const server = createApp(ws, { publicUrl, render: renderReel, pastedDir: pastedDir(process.cwd(), ws), background }).listen(port, "127.0.0.1");
+  const server = createApp(ws, { publicUrl, render: renderReel, still: renderReelStill, pastedDir: pastedDir(process.cwd(), ws), background }).listen(port, "127.0.0.1");
   return new Promise((resolve, reject) => {
     server.once("listening", () => resolve(server));
     server.once("error", (err: NodeJS.ErrnoException) =>
@@ -32,7 +32,8 @@ function open(url: string) {
 }
 
 if (command === "picker") {
-  if (!existsSync(join("dist", "picker", "index.html"))) {
+  // Built again whenever its code, or the shared code it uses, changed since the last build.
+  if (pickerStale(join("dist", "picker", "index.html"), [join("src", "picker"), join("src", "shared"), join("src", "ui")])) {
     console.log("Building the picker...");
     const [cmd, args] = viteBuildCommand();
     spawnSync(cmd, args, { stdio: "inherit" });

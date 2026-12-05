@@ -84,7 +84,30 @@ export function visibleRows(cam: Camera, rows: number): [number, number] {
   return [Math.max(0, Math.floor(cam.row - behind)), Math.min(rows - 1, Math.ceil(cam.row + ahead))];
 }
 
-/** Pixel size of a cell when the whole year fits inside the safe area as a strip. */
-export function stripCellPx(rows: number, view: View = { width: 1080, height: 1920 }, safe = SAFE): number {
-  return Math.floor((view.height - safe.top - safe.bottom) / rows);
+/**
+ * The closing strip's framing: the whole year from top to bottom of the frame, `margin` px from its edges (the squares
+ * carry no text, so they may reach past the safe area), its centre at `centreX` of the width, leaving the left for the
+ * counts.
+ */
+export const CLOSING = { margin: 48, centreX: 5 / 6 } as const;
+
+/** The camera that frames the closing strip as CLOSING says, seen from straight above. */
+export function closingCamera(rows: number, view: View): Camera {
+  const gridHeight = rows * PITCH - BASE.gapPx;
+  const scale = (view.height - 2 * CLOSING.margin) / gridHeight;
+  const usable = view.height - SAFE.top - SAFE.bottom;
+  const focusY = SAFE.top + usable / 2;   // where lens puts the camera's row when flat
+  // lens shows grid point (col * PITCH - gap / 2, row * PITCH - gap / 2) at (width / 2, focusY): solve for the grid's centre.
+  const row = (gridHeight / 2 + BASE.gapPx / 2 - (view.height / 2 - focusY) / scale) / PITCH;
+  const col = ((7 * PITCH - BASE.gapPx) / 2 + BASE.gapPx / 2 - (view.width * CLOSING.centreX - view.width / 2) / scale) / PITCH;
+  return { row, col, rowsVisible: usable / (scale * PITCH), tilt: 0 };
+}
+
+/** Where the whole (unflipped) calendar sits on screen under a flat camera: its outer edges in px. */
+export function stripBox(cam: Camera, view: View, rows: number): { top: number; bottom: number; left: number; right: number } {
+  const { scale, x, y, cy } = lens(cam, view, rows, false);
+  return {
+    top: cy - scale * y, bottom: cy + scale * (rows * PITCH - BASE.gapPx - y),
+    left: view.width / 2 - scale * x, right: view.width / 2 + scale * (7 * PITCH - BASE.gapPx - x),
+  };
 }

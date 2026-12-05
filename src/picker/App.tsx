@@ -8,6 +8,7 @@ import { Grid } from "../ui/Grid";
 import { formatDuration } from "../shared/renderTime";
 import { turnOf, turnTransform } from "../shared/rotation";
 import { createApi, type RenderStatus } from "./api";
+import { ClosingPreview } from "./ClosingPreview";
 import { Background, type BedStatus } from "./Background";
 import { EventPanel } from "./EventPanel";
 import { ImportBar } from "./ImportBar";
@@ -29,6 +30,7 @@ export function App() {
   const [error, setError] = useState<string>();
   const [selected, setSelected] = useState<string>();
   const [render, setRender] = useState<RenderStatus>({ state: "idle", progress: 0 });
+  const [closing, setClosing] = useState(false);
   const [bed, setBed] = useState<BedStatus>({ missing: [], scanning: false });
   const [history, setHistory] = useState<History>({ undo: 0, redo: 0 });
   const folders = JSON.stringify(state?.picks.bed?.folders ?? []);
@@ -98,6 +100,7 @@ export function App() {
         <button disabled={!history.undo} onClick={() => void saver.current.undo()} title="Undo the last change (Ctrl+Z)">↶ Undo</button>
         <button disabled={!history.redo} onClick={() => void saver.current.redo()} title="Redo what was undone (Ctrl+Y)">↷ Redo</button>
         <button onClick={() => window.open("http://localhost:3000", "_blank")} title="Start it with: npm run studio">Preview in Studio</button>
+        <button onClick={() => setClosing((c) => !c)} title="See the reel's last frame as the export will show it">Closing screen</button>
         <button
           className="primary"
           disabled={render.state === "running"}
@@ -110,6 +113,7 @@ export function App() {
           <button onClick={() => api.cancelRender().then(setRender, (e: Error) => setError(e.message))}>Cancel</button>
         )}
       </header>
+      {closing && <ClosingPreview api={api} onClose={() => setClosing(false)} />}
       <ImportBar api={api} onNewFootage={() => api.getState().then(setState, () => {})} />
       {render.state === "done" && (
         <p className="notice">Rendered{render.tookSeconds !== undefined ? ` in ${formatDuration(render.tookSeconds).replace(/^about /, "")}` : ""}: {render.output}</p>

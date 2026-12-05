@@ -1,7 +1,8 @@
 /** The local server: workspace state and picks for the picker, media by id for both front ends, and render jobs. */
 import express, { type NextFunction, type Request, type Response } from "express";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { dirname, extname, join, resolve } from "node:path";
@@ -27,7 +28,9 @@ export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p
  * `pastedDir`: where photos and videos pasted or dropped onto squares are kept (see pasted.ts). `background`: make the
  * reel's video copies ahead, while nothing else is going on.
  */
-export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn; pastedDir?: string; background?: boolean };
+export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn; still?: StillFn; pastedDir?: string; background?: boolean };
+/** Renders one frame of the reel (`last`: its final frame, the closing screen) to a PNG at `outFile`. */
+export type StillFn = (opts: { dataUrl: string; frame: "last"; outFile: string }) => Promise<void>;
 /**
  * A render: `stage` while running; `secondsLeft` while running and `estimate` (a whole render) otherwise, when there is
  * a speed to go on; `tookSeconds` once done.
@@ -451,6 +454,26 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
 
   app.get("/api/render", (_req, res) => {
     res.json(status());
+  });
+
+  // The closing screen as a still, rendered the way the export renders it, from the picks as they are now. Requests that
+  // arrive while one is rendering share it.
+  let stills = 0;
+  let closing: Promise<Buffer> | undefined;
+  app.get("/api/preview/closing.png", (_req, res, next) => {
+    if (!opts.still) return void res.status(501).json({ error: "Previews are not available in this server" });
+    const still = opts.still;
+    closing ??= (async () => {
+      const outFile = join(tmpdir(), `reel-closing-${process.pid}-${++stills}.png`);
+      try {
+        await still({ dataUrl: `${opts.publicUrl}/api/reel`, frame: "last", outFile });
+        return readFileSync(outFile);
+      } finally {
+        rmSync(outFile, { force: true });
+        closing = undefined;
+      }
+    })();
+    closing.then((png) => void res.setHeader("Cache-Control", "no-store").type("png").send(png)).catch(next);
   });
 
   const picker = join(REPO, "dist", "picker");

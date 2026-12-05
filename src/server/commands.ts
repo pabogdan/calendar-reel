@@ -1,5 +1,5 @@
 /** Commands for the tools we start, run through node itself: no shell, so arguments arrive exactly as given on every OS. */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 
@@ -18,4 +18,13 @@ export function studioCommand(entry: string): [string, string[]] {
 
 export function viteBuildCommand(): [string, string[]] {
   return [process.execPath, [binOf("vite", "vite"), "build"]];
+}
+
+/** Whether the built picker (`built`, its index.html) is missing or older than any file under `sources`. */
+export function pickerStale(built: string, sources: string[]): boolean {
+  if (!existsSync(built)) return true;
+  const at = statSync(built).mtimeMs;
+  const newer = (dir: string): boolean => readdirSync(dir, { withFileTypes: true }).some((e) =>
+    e.isDirectory() ? newer(join(dir, e.name)) : statSync(join(dir, e.name)).mtimeMs > at);
+  return sources.some((dir) => existsSync(dir) && newer(dir));
 }
