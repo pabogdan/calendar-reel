@@ -24,6 +24,8 @@ export const Config = z.object({
   tempo: z.object({ bpm: z.number().positive(), offset: z.number().min(0).default(0) }).optional(),
   maxSeconds: z.number().positive().default(35),
   captions: z.boolean().default(true),
+  /** The opening's and dives' own sound in the reel (the squares are always silent). */
+  sound: z.boolean().default(true),
   output: z
     .object({ width: z.number().int(), height: z.number().int(), fps: z.number().int() })
     .default({ width: 1080, height: 1920, fps: 30 }),

@@ -5,7 +5,7 @@ description: Use when rendering a reel to MP4, or when a render fails, hangs, lo
 
 # Rendering
 
-`npm run render` starts the local server, renders, prints the MP4's path (in `<workspace>/out/`) and stops. The picker's Render button does the same through the running picker. Output: 1080x1920, 30 fps, H.264, no audio. Instagram's own music is added in the app.
+`npm run render` starts the local server, renders, prints the MP4's path (in `<workspace>/out/`) and stops. The picker's Render button does the same through the running picker. Output: 1080x1920, 30 fps, H.264, with the opening's and dives' own sound (AAC; silent with `"sound": false` in the config). Instagram's own music is added in the app. Their full-size copies carry the sound: copies made before the reel had sound are silent and are made again, named `hq-...-a`.
 
 Check a render with `ffprobe -v error -show_entries stream=width,height,r_frame_rate:format=duration -of compact <file>`.
 

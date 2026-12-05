@@ -199,7 +199,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     const poster = /^poster-(\d+)$/.exec(v);
     const file = !item ? undefined
       : v === "large" || v === "small" || v === "thumb" ? item.files[v]
-      : /^hq-\d+\.\d-\d+\.\d$/.test(v) ? (existsSync(hqPath(item.id, v)) ? `${item.id}/${v}.mp4` : undefined)
+      : /^hq-\d+\.\d-\d+\.\d(-a)?$/.test(v) ? (existsSync(hqPath(item.id, v)) ? `${item.id}/${v}.mp4` : undefined)
       : poster ? item.files.posters[Number(poster[1]) - 1] : undefined;
     if (!file) {
       res.sendStatus(404);
@@ -231,14 +231,15 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     for (const d of sb.shots) {
       if (d.type === "dive" && d.clip) wanted.push({ ref: d.clip, from: Math.max(0, (d.clip.in ?? 0) - seconds(d.keys[1].frame)), shown: seconds(d.frames) });
     }
-    const copies = new Map<string, { item: MediaItem; start: number; end: number; name: string }>();
+    const copies = new Map<string, { item: MediaItem; start: number; end: number; name: string; sound: boolean }>();
     for (const { ref, from, shown } of wanted) {
       const item = state.media.find((m) => m.id === ref.media);
       if (!item || item.type !== "video" || copies.has(item.id)) continue;   // one window per clip: the first one asked for
       const length = item.duration ?? ref.out ?? 4;
       const start = Math.max(0, Math.round((from - HQ_MARGIN) * 10) / 10);
       const end = Math.min(length, Math.round((Math.min(ref.out ?? length, from + shown) + HQ_MARGIN) * 10) / 10);
-      copies.set(item.id, { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}` });
+      // "-a": with the clip's sound. Copies made before the reel had sound are silent, so they are made again.
+      copies.set(item.id, { item, start, end, name: `hq-${start.toFixed(1)}-${end.toFixed(1)}${state.config.sound ? "-a" : ""}`, sound: state.config.sound });
     }
     return [...copies.values()];
   };
@@ -252,7 +253,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       mkdirSync(dirname(file), { recursive: true });
       // Media read before HDR was noted has no `hdr`: ask the original, so a clip is never washed out.
       const hdr = item.hdr !== undefined ? Promise.resolve(item.hdr) : probe(item.path).then((p) => p.hdr, () => false);
-      making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(item.path, tmp, HQ_SIDE, copy, isHdr)))
+      making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(item.path, tmp, HQ_SIDE, copy, isHdr, copy.sound)))
         .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
         .finally(() => making.delete(file)));
     }

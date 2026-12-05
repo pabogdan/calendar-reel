@@ -5,6 +5,7 @@ import type { ReelData } from "../server/state";
 import { bedFootage, bedTiles, weekFootage } from "../shared/bed";
 import { BASE, cameraAt, cameraTransform, PITCH, projectRow, visibleRows } from "../shared/camera";
 import { itemsForDay } from "../shared/days";
+import { clipVolume } from "../shared/sound";
 import { loadFlagFont } from "../ui/flagFont";
 import { Grid } from "../ui/Grid";
 import { Backdrop } from "./Backdrop";
@@ -45,6 +46,8 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
   // A background video takes the bed's place, unless the owner asked for the stills over it.
   const showBed = (cam.shot === "pullback" || cam.shot === "flyover" || cam.shot === "dive" || cam.shot === "fade") && (!data.backdrop || data.backdrop.bed);
   const gridWidth = 7 * PITCH - BASE.gapPx;
+  // The clip filling the screen is heard (only the full-size copies carry sound); the squares never are.
+  const volume = data.config.sound ? clipVolume(sb, frame) : undefined;
 
   return (
     <AbsoluteFill style={{ background: BACKGROUND, overflow: "hidden" }}>
@@ -59,11 +62,11 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
           monthLabels
           emptyColour={EMPTY}
           renderSquare={(cell) => {
-            if (inOpening && opening && cell.date === openingDate) return <ClipMedia item={opening} media={data.media} />;
+            if (inOpening && opening && cell.date === openingDate) return <ClipMedia item={opening} media={data.media} volume={volume} />;
             if (dive?.clip && cell.date === dive.clip.date) {
               return (
                 <Sequence from={dive.start} durationInFrames={dive.frames} layout="none">
-                  <ClipMedia item={dive.clip} media={data.media} lead={dive.keys[1].frame / fps} />
+                  <ClipMedia item={dive.clip} media={data.media} lead={dive.keys[1].frame / fps} volume={volume} />
                 </Sequence>
               );
             }

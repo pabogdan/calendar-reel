@@ -61,7 +61,7 @@ This repo: MIT. It renders with Remotion, whose licence is free for individuals 
 
 Flags are drawn with [Twemoji](https://github.com/jdecked/twemoji)'s country flags (graphics CC-BY 4.0), from the `country-flag-emoji-polyfill` package, because Windows has no flag emoji of its own.
 
-No music is included. Add a track in Instagram; set `tempo` in the config to cut on its beat.
+The reel carries the sound of the clips that fill the screen, the opening and each dive, evened out in loudness and faded in and out with the camera; the squares in the fly-over stay silent. `"sound": false` in the config renders it silent. No music is included: add a track in Instagram (it can mix your clips' sound under it), and set `tempo` in the config to cut on its beat.
 
 ## Privacy
 

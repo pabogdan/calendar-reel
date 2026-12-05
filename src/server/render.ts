@@ -22,7 +22,7 @@ export const renderReel: RenderFn = async ({ dataUrl, outFile, onProgress, signa
     composition,
     serveUrl,
     codec: "h264",
-    muted: true,
+    muted: false,   // the opening's and dives' own sound (see src/shared/sound.ts)
     outputLocation: outFile,
     inputProps,
     onProgress: ({ progress }) => onProgress(progress),

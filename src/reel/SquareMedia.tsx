@@ -39,9 +39,10 @@ export function SquareMedia({ items, media, frame, seed }: { items: ItemRef[]; m
 
 /**
  * A clip at full quality filling its square: the opening, or a dive's. It starts `lead` seconds before its in point, so
- * it reaches the in point as the camera arrives, and loops if it runs out before the shot does.
+ * it reaches the in point as the camera arrives, and loops if it runs out before the shot does. With `volume`, its own
+ * sound plays that loud (0 to 1, set frame by frame); without, it is silent.
  */
-export function ClipMedia({ item, media, lead = 0 }: { item: ItemRef; media: Record<string, ReelMedia>; lead?: number }) {
+export function ClipMedia({ item, media, lead = 0, volume }: { item: ItemRef; media: Record<string, ReelMedia>; lead?: number; volume?: number }) {
   const { fps } = useVideoConfig();
   const m = media[item.media];
   if (!m) return null;
@@ -52,7 +53,8 @@ export function ClipMedia({ item, media, lead = 0 }: { item: ItemRef; media: Rec
   const hq = m.hq && start >= (m.hqStart ?? 0) - 0.05 && (m.hqEnd === undefined || start < m.hqEnd) ? m.hq : undefined;
   return (
     <Loop durationInFrames={length} layout="none">
-      <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)} muted style={COVER} />
+      <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)}
+        muted={volume === undefined} volume={volume ?? 0} style={COVER} />
     </Loop>
   );
 }

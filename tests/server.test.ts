@@ -151,7 +151,7 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening gets a 
   writeFileSync(join(hqRoot, "picks.json"), JSON.stringify({ opening: { media: video.id, in: 3, out: 5 }, events: {}, hidden: [], added: [] }));
   // what an interrupted earlier copy leaves behind
   mkdirSync(join(hqRoot, "proxies", video.id), { recursive: true });
-  writeFileSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5.tmp.mp4"), "half a file");
+  writeFileSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5-a.tmp.mp4"), "half a file");
   const srv = createApp({ root: hqRoot }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
   await new Promise((r) => srv.once("listening", r));
   const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
@@ -160,10 +160,10 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening gets a 
     expect(before.media[video.id].hq).toBeUndefined();            // the reel data never waits for the copy
     expect((await (await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).hq).toBe(true);
     const after = await (await fetch(`${url}/api/reel`)).json();
-    expect(after.media[video.id]).toMatchObject({ hq: `http://x/media/${video.id}/hq-2.5-5.5`, hqStart: 2.5 });
-    expect(existsSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5.mp4"))).toBe(true);
-    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5`)).status).toBe(200);
-    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5.tmp`)).status).toBe(404);
+    expect(after.media[video.id]).toMatchObject({ hq: `http://x/media/${video.id}/hq-2.5-5.5-a`, hqStart: 2.5 });
+    expect(existsSync(join(hqRoot, "proxies", video.id, "hq-2.5-5.5-a.mp4"))).toBe(true);
+    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5-a`)).status).toBe(200);
+    expect((await fetch(`${url}/media/${video.id}/hq-2.5-5.5-a.tmp`)).status).toBe(404);
   } finally {
     srv.close();
   }
@@ -206,7 +206,7 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening's full-
     const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
     expect((await (await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).json()).hq).toBe(true);
     const out = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_transfer", "-of", "csv=p=0",
-      join(hqRoot, "proxies", video.id, "hq-0.5-2.5.mp4")], { encoding: "utf8" });
+      join(hqRoot, "proxies", video.id, "hq-0.5-2.5-a.mp4")], { encoding: "utf8" });
     expect(out.stdout.trim()).toBe("bt709");
   } finally {
     srv.close();
@@ -227,7 +227,7 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("an untrimmed openin
   try {
     const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
     await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    expect((await (await fetch(`${url}/api/reel`)).json()).media[video.id].hq).toBe(`http://x/media/${video.id}/hq-0.0-5.0`);   // 2 s opening + 2.5 s pull-back + 0.5 s margin
+    expect((await (await fetch(`${url}/api/reel`)).json()).media[video.id].hq).toBe(`http://x/media/${video.id}/hq-0.0-5.0-a`);   // 2 s opening + 2.5 s pull-back + 0.5 s margin
   } finally {
     srv.close();
   }

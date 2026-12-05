@@ -15,6 +15,7 @@ Change settings before code. Re-render after each change (`npm run render`, or t
 | Shorter or longer reel | `maxSeconds` (default 35); the fly-over takes up the difference |
 | Cuts on the beat of a song | `tempo`: `{ "bpm": 128, "offset": 0.2 }` (offset = time of the first beat in seconds) |
 | No event names during the fly-over | `captions: false` |
+| A silent reel (the opening and dives are heard by default) | `sound: false` |
 | Own closing line | `closing`: replaces "2026 · 12 events · ..." |
 | Small line above the year | `title` |
 | Leave out the rest of the year | `until`: last day shown |
@@ -38,6 +39,7 @@ Which events get their name shown during the fly-over, which clip opens the reel
 | Which footage the bed shows | The picker's Background section: add folders (this year's footage from them), Shuffle, and how far from its own week a week's stills may come (around that week, six weeks either side, any time of the year); saved as `bed` in `picks.json`. Each week takes at most two shots from one day before more (`PER_DAY` in `src/shared/bed.ts`); the more days the folders cover, the more varied the bed |
 | A video behind the whole reel | The picker's Background section: a colour swirl, a Hilbert curve, or the path of your own clip; strength and whether the footage stills lie over it; saved as `backdrop` in `picks.json`, the file in the workspace's `backdrops` folder |
 | How the swirl and the Hilbert curve look: scale, how far they bend, colours, how fast they move | `swirl` and `hilbert` in `src/backdrop/pattern.ts`; the blur (`BLUR`), loop length and drawing size in `src/backdrop/make.ts`. A changed pattern is a new file only for a new seed: delete the old ones from `backdrops` |
+| How the opening's and dives' sound fades with the camera | `clipVolume` in `src/shared/sound.ts`; their loudness (`loudnorm` target) in `SOUND` in `src/ingest/ffmpegArgs.ts` |
 | Strength choices for the background video | `STRENGTHS` in `src/picker/BackdropControls.tsx` |
 | Which events are named in the fly-over | The picker's "Names in the fly-over" bar (all, or by kind; an event's own tick wins); saved as `names` in `picks.json` |
 | Square shape, empty-day colour, trip colours | `src/ui/Grid.tsx` (shared with the picker) |

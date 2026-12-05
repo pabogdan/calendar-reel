@@ -34,13 +34,16 @@ const STILLS: [string, number][] = [
 ];
 
 const source = (hue: number) => ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4", "-vf", `hue=h=${hue}`];
+/** A clip: the same picture with a soft tone of its own, so the demo reel's opening and dives have sound. */
+const clip = (hue: number) => ["-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4", "-f", "lavfi", "-i", `sine=frequency=${220 + hue}:duration=4`,
+  "-vf", `hue=h=${hue}`, "-af", "volume=0.3", "-c:a", "aac"];
 
 export async function makeDemoMedia(dir: string): Promise<number> {
   for (const [file, utc, hue, rotated] of CLIPS) {
     const out = join(dir, file);
     mkdirSync(dirname(out), { recursive: true });
     const encoded = rotated ? `${out}.tmp.mp4` : out;
-    await run("ffmpeg", ["-y", "-v", "error", ...source(hue), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+    await run("ffmpeg", ["-y", "-v", "error", ...clip(hue), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
       "-metadata", `creation_time=${utc}`, encoded]);
     if (rotated) {
       // A phone clip stored landscape with a rotation flag; the flag only survives a stream copy. ffmpeg 6 and newer take

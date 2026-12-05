@@ -14,14 +14,21 @@ function upright(rotation: number): string[] {
 const TONEMAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
 
 /**
- * H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only
+ * H.264 (with the clip's sound when `sound`, else without), long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only
  * that part; `hdr` tone-maps an HDR clip to normal colour, after scaling it down: the colour work on a 4K picture costs
  * about as much again as everything else.
  */
-export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }, hdr = false): string[] {
+export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }, hdr = false, sound = false): string[] {
   const part = window ? ["-ss", String(window.start), "-to", String(window.end)] : [];
-  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", hdr ? `${longSide(side)},${TONEMAP}` : longSide(side), ...H264, output];
+  return ["-y", "-v", "error", ...part, "-i", input, ...(sound ? SOUND : ["-an"]), "-vf", hdr ? `${longSide(side)},${TONEMAP}` : longSide(side), ...H264, output];
 }
+
+/**
+ * A clip's own sound, for the ones that fill the screen: its first sound track if it has one, evened out to the same
+ * loudness as every other clip's (phone clips at concerts are far louder than ones in a quiet room), as stereo AAC.
+ * loudnorm works at a high sample rate inside, so the rate is set back.
+ */
+const SOUND = ["-map", "0:v:0", "-map", "0:a:0?", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11", "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", "160k"];
 
 /** Kept for players and the reel: H.264 without audio, in the pixel format every browser plays, ready to start streaming. */
 const h264 = (crf: number) => ["-c:v", "libx264", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
