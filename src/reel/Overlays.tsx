@@ -74,18 +74,16 @@ export function DiveTitle({ text, local, shot }: { text: string; local: number; 
 /** The closing's lines come in one after another, this many frames apart, after the year. */
 const LINE_STAGGER = 5;
 
-/** The counts end this far left of the strip, clear of its month labels, and start this far from the frame's edge. */
-const CLOSING_GAP = 90;
-const CLOSING_EDGE = 50;
-
-/** The year big, then each count: its number bold and its words lighter. */
-export function Closing({ text, title, local, stripLeft }: { text: string; title?: string; local: number; stripLeft: number }) {
+/**
+ * The year big, then each count: its number bold and its words lighter. Centred in `box` (see closingTextBox), the
+ * counts' own third of the screen.
+ */
+export function Closing({ text, title, local, box }: { text: string; title?: string; local: number; box: { left: number; width: number } }) {
   const [year, ...lines] = text.split(" · ");
   const appear = (n: number) => interpolate(local, [10 + n * LINE_STAGGER, 28 + n * LINE_STAGGER], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  const width = stripLeft - CLOSING_GAP - CLOSING_EDGE;
   return (
-    <div style={{ position: "absolute", left: CLOSING_EDGE, width, top: SAFE.top, bottom: SAFE.bottom, display: "flex", flexDirection: "column",
-      justifyContent: "center", alignItems: "flex-end", textAlign: "right", color: "#f0efec", fontFamily: FONT, textShadow: SHADOW }}>
+    <div style={{ position: "absolute", left: box.left, width: box.width, top: SAFE.top, bottom: SAFE.bottom, display: "flex", flexDirection: "column",
+      justifyContent: "center", alignItems: "center", textAlign: "center", color: "#f0efec", fontFamily: FONT, textShadow: SHADOW }}>
       {title && <div style={{ fontSize: 34, fontWeight: 600, color: "#c3c2b7", marginBottom: 8, opacity: appear(0) }}>{title}</div>}
       <div style={{ fontSize: 120, fontWeight: 800, lineHeight: 1, opacity: appear(0) }}>{year}</div>
       {lines.map((l, i) => {

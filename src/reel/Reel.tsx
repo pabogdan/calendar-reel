@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import type { ReelData } from "../server/state";
 import { bedFootage, bedTiles, weekFootage } from "../shared/bed";
-import { BASE, cameraAt, cameraTransform, PITCH, projectRow, stripBox, visibleRows } from "../shared/camera";
+import { BASE, cameraAt, cameraTransform, closingTextBox, PITCH, projectRow, stripBox, visibleRows } from "../shared/camera";
 import { itemsForDay } from "../shared/days";
 import { clipVolume } from "../shared/sound";
 import { loadFlagFont } from "../ui/flagFont";
@@ -82,7 +82,7 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
       {cam.shot === "flyover" && <Caption captions={sb.captions} colours={data.config.kinds} frame={frame} place={(row) => projectRow(cam, { width, height }, sb.rows, row)} />}
       {cam.shot === "strip" && (
         <Closing text={data.closing} title={data.config.title} local={frame - strip.start}
-          stripLeft={stripBox(strip.keys[0].camera, { width, height }, sb.rows).left} />
+          box={closingTextBox({ width, height }, stripBox(strip.keys[0].camera, { width, height }, sb.rows).left)} />
       )}
       <AbsoluteFill style={{ background: "#000", opacity: cam.fade }} />
     </AbsoluteFill>

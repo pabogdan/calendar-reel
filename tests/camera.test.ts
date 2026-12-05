@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cameraAt, cameraTransform, CLOSING, closingCamera, projectRow, stripBox, visibleRows } from "../src/shared/camera";
+import { cameraAt, cameraTransform, CLOSING, closingCamera, closingTextBox, projectRow, stripBox, visibleRows } from "../src/shared/camera";
 import type { Storyboard } from "../src/shared/storyboard";
 
 const cam = (row: number, tilt: number, rowsVisible = 9) => ({ row, col: 3.5, rowsVisible, tilt });
@@ -56,13 +56,21 @@ test("visible rows reach the bottom of the screen behind the focus when tilted, 
   expect(visibleRows(cam(26.5, 0, 54), 53)).toEqual([0, 52]);
 });
 
-test("the closing strip runs the whole height of the frame, less a margin, centred on the right third", () => {
+test("the closing strip runs the whole height of the frame, less a margin, centred on the line two thirds across", () => {
   const box = stripBox(closingCamera(53, view), view, 53);
   expect(box.top).toBeCloseTo(CLOSING.margin, 6);
   expect(box.bottom).toBeCloseTo(1920 - CLOSING.margin, 6);
-  expect((box.left + box.right) / 2).toBeCloseTo(1080 * 5 / 6, 6);
-  expect(box.right).toBeLessThan(1080 - 40);
+  expect((box.left + box.right) / 2).toBeCloseTo(720, 6);
   expect(visibleRows(closingCamera(53, view), 53)).toEqual([0, 52]);
+});
+
+test("the closing counts are centred on the line one third across, clear of the strip's month labels", () => {
+  const strip = stripBox(closingCamera(53, view), view, 53);
+  const text = closingTextBox(view, strip.left);
+  expect(text.left + text.width / 2).toBeCloseTo(360, 6);
+  expect(text.left + text.width).toBeLessThanOrEqual(strip.left - CLOSING.labelRoom);
+  expect(text.left).toBeGreaterThanOrEqual(0);
+  expect(text.width).toBeGreaterThan(300);   // room for "12 festival days" at the counts' size
 });
 
 const view = { width: 1080, height: 1920 };

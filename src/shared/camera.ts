@@ -85,11 +85,11 @@ export function visibleRows(cam: Camera, rows: number): [number, number] {
 }
 
 /**
- * The closing strip's framing: the whole year from top to bottom of the frame, `margin` px from its edges (the squares
- * carry no text, so they may reach past the safe area), its centre at `centreX` of the width, leaving the left for the
- * counts.
+ * The closing screen, on the rule of thirds: the strip, the whole year from top to bottom of the frame `margin` px from
+ * its edges (the squares carry no text, so they may reach past the safe area), centred on the line `centreX` across;
+ * the counts centred on the line `textX` across, ending `labelRoom` px before the strip, where its month labels sit.
  */
-export const CLOSING = { margin: 48, centreX: 5 / 6 } as const;
+export const CLOSING = { margin: 48, centreX: 2 / 3, textX: 1 / 3, labelRoom: 60 } as const;
 
 /** The camera that frames the closing strip as CLOSING says, seen from straight above. */
 export function closingCamera(rows: number, view: View): Camera {
@@ -101,6 +101,13 @@ export function closingCamera(rows: number, view: View): Camera {
   const row = (gridHeight / 2 + BASE.gapPx / 2 - (view.height / 2 - focusY) / scale) / PITCH;
   const col = ((7 * PITCH - BASE.gapPx) / 2 + BASE.gapPx / 2 - (view.width * CLOSING.centreX - view.width / 2) / scale) / PITCH;
   return { row, col, rowsVisible: usable / (scale * PITCH), tilt: 0 };
+}
+
+/** The closing counts' box: centred on CLOSING.textX, as wide as it can be without reaching the strip's month labels. */
+export function closingTextBox(view: View, stripLeft: number): { left: number; width: number } {
+  const centre = view.width * CLOSING.textX;
+  const half = Math.min(centre, stripLeft - CLOSING.labelRoom - centre);
+  return { left: centre - half, width: 2 * half };
 }
 
 /** Where the whole (unflipped) calendar sits on screen under a flat camera: its outer edges in px. */
