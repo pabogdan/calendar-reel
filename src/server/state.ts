@@ -1,5 +1,6 @@
 /** Everything the picker and the reel need, computed from the workspace files. */
 import { z } from "zod";
+import type { BedReach } from "../shared/bed";
 import { bedPool } from "../shared/bedPool";
 import { buildCells, type GridCell } from "../shared/cells";
 import { nightDate } from "../shared/dates";
@@ -46,13 +47,23 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
 }
 
 export type ReelMedia = { type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; hqEnd?: number; thumb: string };
-/** `bed`: the bed folders' stills by id, when the owner chose folders and they hold usable footage; else the default bed. */
+/** The background video as the reel plays it: where it is, its loop's length, how strongly it shows, and whether the bed is over it. */
+export type ReelBackdrop = { url: string; duration: number; strength: number; bed: boolean };
+/**
+ * `bed`: the bed folders' stills by id, when the owner chose folders and they hold usable footage; else the default bed.
+ * `backdrop`: the background video, when one is chosen and its file is there.
+ */
 export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> & {
   storyboard: Storyboard; media: Record<string, ReelMedia>; bed?: Record<string, { day?: string; thumb: string }>; bedSeed: number;
+  bedReach: BedReach; backdrop?: ReelBackdrop;
 };
 
-/** `hq`: full-size copies ready on disk (the opening's and dives' windows), by media id: file name and the window it covers. */
-export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number; end?: number }> = new Map()): ReelData {
+/**
+ * `hq`: full-size copies ready on disk (the opening's and dives' windows), by media id: file name and the window it covers.
+ * `hasBackdrop`: whether the chosen background video's file is in the backdrops folder.
+ */
+export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number; end?: number }> = new Map(),
+  hasBackdrop: (file: string) => boolean = () => true): ReelData {
   const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
   // Hidden footage is left out entirely: Hide removes it everywhere, the footage bed included.
   const hidden = new Set(state.picks.hidden);
@@ -76,6 +87,14 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
   const bed = pool.length
     ? Object.fromEntries(pool.map((b) => [b.id, { ...(b.day ? { day: b.day } : {}), thumb: `${publicUrl}/bed/${encodeURIComponent(b.id)}/thumb` }]))
     : undefined;
+  const b = state.picks.backdrop;
+  const backdrop = b && hasBackdrop(b.file)
+    ? { url: `${publicUrl}/backdrop/${encodeURIComponent(b.file)}`, duration: b.duration, strength: b.strength, bed: b.bed }
+    : undefined;
   const { config, cells, resolved, closing } = state;
-  return { config, cells, resolved, closing, storyboard: buildStoryboard(resolved, cells, config), media, bed, bedSeed: state.picks.bed?.seed ?? 0 };
+  return {
+    config, cells, resolved, closing, storyboard: buildStoryboard(resolved, cells, config), media, bed, bedSeed: state.picks.bed?.seed ?? 0,
+    bedReach: state.picks.bed?.reach ?? "week",
+    ...(backdrop ? { backdrop } : {}),
+  };
 }

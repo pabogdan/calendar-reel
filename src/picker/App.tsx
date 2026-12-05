@@ -5,15 +5,23 @@ import type { Picks } from "../shared/schema";
 import { nightDate } from "../shared/dates";
 import { coverForDay } from "../shared/days";
 import { Grid } from "../ui/Grid";
+import { formatDuration } from "../shared/renderTime";
 import { createApi, type RenderStatus } from "./api";
 import { Background, type BedStatus } from "./Background";
 import { EventPanel } from "./EventPanel";
 import { ImportBar } from "./ImportBar";
 import { NamesBar } from "./NamesBar";
-import { createSaver } from "./saver";
+import { createSaver, type History } from "./saver";
 import { UnmatchedTray } from "./UnmatchedTray";
 
 const api = createApi();
+
+/** The render button: its estimate before, its stage and time left during. */
+export function renderLabel(r: RenderStatus): string {
+  if (r.state !== "running") return r.estimate !== undefined ? `Render (${formatDuration(r.estimate)})` : "Render";
+  const left = r.secondsLeft !== undefined ? `, ${formatDuration(r.secondsLeft)} left` : "";
+  return r.stage === "preparing" ? `Preparing clips${left}` : `Rendering ${Math.round(r.progress * 100)}%${left}`;
+}
 
 export function App() {
   const [state, setState] = useState<State>();
@@ -21,6 +29,7 @@ export function App() {
   const [selected, setSelected] = useState<string>();
   const [render, setRender] = useState<RenderStatus>({ state: "idle", progress: 0 });
   const [bed, setBed] = useState<BedStatus>({ missing: [], scanning: false });
+  const [history, setHistory] = useState<History>({ undo: 0, redo: 0 });
   const folders = JSON.stringify(state?.picks.bed?.folders ?? []);
 
   // While the server reads stills for the bed folders, check on it.
@@ -48,8 +57,20 @@ export function App() {
   }, [render.state]);
 
   const saver = useRef(
-    createSaver(api, { events: {}, hidden: [], added: [] }, (s: State) => (setState(s), setError(undefined)), (m) => setError(`Not saved: ${m}`)),
+    createSaver(api, { events: {}, hidden: [], added: [] }, (s: State) => (setState(s), setError(undefined)), (m) => setError(`Not saved: ${m}`), setHistory),
   );
+  // Ctrl+Z undoes the last change to the picks, Ctrl+Y or Ctrl+Shift+Z redoes it; not while typing in a field.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!(e.ctrlKey || e.metaKey) || (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"))) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) (e.preventDefault(), void saver.current.undo());
+      else if (key === "y" || (key === "z" && e.shiftKey)) (e.preventDefault(), void saver.current.redo());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   useEffect(() => {
     if (state) saver.current.reset(state.picks);
   }, [state === undefined]);
@@ -73,17 +94,26 @@ export function App() {
       <header>
         <h1>{state.config.year} · pick your footage</h1>
         <span className="muted">{unreviewed ? `${unreviewed} events still on suggestions` : "every event reviewed"}</span>
+        <button disabled={!history.undo} onClick={() => void saver.current.undo()} title="Undo the last change (Ctrl+Z)">↶ Undo</button>
+        <button disabled={!history.redo} onClick={() => void saver.current.redo()} title="Redo what was undone (Ctrl+Y)">↷ Redo</button>
         <button onClick={() => window.open("http://localhost:3000", "_blank")} title="Start it with: npm run studio">Preview in Studio</button>
         <button
           className="primary"
           disabled={render.state === "running"}
           onClick={() => api.startRender().then(setRender, (e: Error) => setError(e.message))}
+          title={render.estimate !== undefined ? "Estimated from how fast the last render went" : undefined}
         >
-          {render.state === "running" ? `Rendering ${Math.round(render.progress * 100)}%` : "Render"}
+          {renderLabel(render)}
         </button>
+        {render.state === "running" && (
+          <button onClick={() => api.cancelRender().then(setRender, (e: Error) => setError(e.message))}>Cancel</button>
+        )}
       </header>
       <ImportBar api={api} onNewFootage={() => api.getState().then(setState, () => {})} />
-      {render.state === "done" && <p className="notice">Rendered: {render.output}</p>}
+      {render.state === "done" && (
+        <p className="notice">Rendered{render.tookSeconds !== undefined ? ` in ${formatDuration(render.tookSeconds).replace(/^about /, "")}` : ""}: {render.output}</p>
+      )}
+      {render.state === "cancelled" && <p className="notice">Render cancelled.</p>}
       {render.state === "failed" && <p className="notice error">Render failed: {render.error}</p>}
       {error && <p className="notice error">{error}</p>}
       {state.warnings.length > 0 && <p className="notice">{state.warnings.join(" · ")}</p>}

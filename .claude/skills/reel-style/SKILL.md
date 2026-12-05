@@ -35,7 +35,10 @@ Which events get their name shown during the fly-over, which clip opens the reel
 | Footage bed under the calendar: curve, depth, how far it reaches, tile size | `BED` in `src/shared/bed.ts` |
 | How see-through empty squares are in the reel (the picker keeps them solid) | `EMPTY` in `src/reel/Reel.tsx` |
 | How grey and dim the footage bed is | `filter` in `src/reel/FootageBed.tsx` |
-| Which footage the bed shows | The picker's Background section: add folders (this year's footage from them, nearest each week first) and Shuffle; saved as `bed` in `picks.json` |
+| Which footage the bed shows | The picker's Background section: add folders (this year's footage from them), Shuffle, and how far from its own week a week's stills may come (around that week, six weeks either side, any time of the year); saved as `bed` in `picks.json`. Each week takes at most two shots from one day before more (`PER_DAY` in `src/shared/bed.ts`); the more days the folders cover, the more varied the bed |
+| A video behind the whole reel | The picker's Background section: a colour swirl, a Hilbert curve, or the path of your own clip; strength and whether the footage stills lie over it; saved as `backdrop` in `picks.json`, the file in the workspace's `backdrops` folder |
+| How the swirl and the Hilbert curve look: scale, how far they bend, colours, how fast they move | `swirl` and `hilbert` in `src/backdrop/pattern.ts`; the blur (`BLUR`), loop length and drawing size in `src/backdrop/make.ts`. A changed pattern is a new file only for a new seed: delete the old ones from `backdrops` |
+| Strength choices for the background video | `STRENGTHS` in `src/picker/BackdropControls.tsx` |
 | Which events are named in the fly-over | The picker's "Names in the fly-over" bar (all, or by kind; an event's own tick wins); saved as `names` in `picks.json` |
 | Square shape, empty-day colour, trip colours | `src/ui/Grid.tsx` (shared with the picker) |
 

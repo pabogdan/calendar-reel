@@ -7,6 +7,7 @@ import { BASE, cameraAt, cameraTransform, PITCH, projectRow, visibleRows } from 
 import { itemsForDay } from "../shared/days";
 import { loadFlagFont } from "../ui/flagFont";
 import { Grid } from "../ui/Grid";
+import { Backdrop } from "./Backdrop";
 import { FootageBed } from "./FootageBed";
 import { Caption, Closing, DiveTitle } from "./Overlays";
 import { ClipMedia, SquareMedia } from "./SquareMedia";
@@ -25,7 +26,7 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
   const { width, height, fps } = useVideoConfig();
   // The owner's bed folders when they chose some, else the footage dated around each week.
   const footage = useMemo(() => !data ? []
-    : data.bed ? bedFootage(Object.entries(data.bed).map(([id, b]) => ({ id, day: b.day })), data.cells, data.bedSeed)
+    : data.bed ? bedFootage(Object.entries(data.bed).map(([id, b]) => ({ id, day: b.day })), data.cells, data.bedSeed, data.bedReach)
     : weekFootage(data.media, data.cells), [data]);
   if (!data) return <AbsoluteFill style={{ background: BACKGROUND }} />;
 
@@ -41,11 +42,13 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
   const shot = sb.shots.find((s) => frame < s.start + s.frames) ?? sb.shots.at(-1)!;
   // During a dive its clip plays in its square, reaching its in point as the camera arrives.
   const dive = cam.shot === "dive" ? shot : undefined;
-  const showBed = cam.shot === "pullback" || cam.shot === "flyover" || cam.shot === "dive" || cam.shot === "fade";
+  // A background video takes the bed's place, unless the owner asked for the stills over it.
+  const showBed = (cam.shot === "pullback" || cam.shot === "flyover" || cam.shot === "dive" || cam.shot === "fade") && (!data.backdrop || data.backdrop.bed);
   const gridWidth = 7 * PITCH - BASE.gapPx;
 
   return (
     <AbsoluteFill style={{ background: BACKGROUND, overflow: "hidden" }}>
+      {data.backdrop && <Backdrop {...data.backdrop} />}
       <div style={{ position: "absolute", left: 0, top: 0, transformOrigin: "0 0", transformStyle: "preserve-3d", transform: cameraTransform(cam, { width, height }, sb.rows, flipped) }}>
         {showBed && <FootageBed tiles={bedTiles(cam.row, sb.rows, footage, gridWidth)} thumbOf={(id) => data.bed?.[id]?.thumb ?? data.media[id].thumb} />}
         <Grid

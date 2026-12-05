@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, shuffleBed, toggleDive, toggleNameKind, moveItem, setCover, setDiveTrim, setFeature, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, removeEvent, shuffleBed, toggleDive, toggleNameKind, moveItem, setCover, setDiveTrim, setFeature, setItems, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
@@ -101,8 +101,8 @@ test("quick edits to names and bed folders build on each other instead of undoin
   expect(toggleNameKind({ ...EMPTY_PICKS, names: { kinds: "all" } }, "comedy", ["comedy", "concert"]).names).toEqual({ kinds: ["concert"] });
   p = addBedFolder(addBedFolder(p, "/a"), "/b");
   p = shuffleBed(p, 42);
-  expect(p.bed).toEqual({ folders: ["/a", "/b"], seed: 42 });
-  expect(removeBedFolder(removeBedFolder(p, "/a"), "/b").bed).toEqual({ folders: [], seed: 42 });
+  expect(p.bed).toEqual({ folders: ["/a", "/b"], seed: 42, reach: "week" });
+  expect(removeBedFolder(removeBedFolder(p, "/a"), "/b").bed).toEqual({ folders: [], seed: 42, reach: "week" });
 });
 
 test("with a day, Cover chooses that day's picture and leaves the event's cover alone", () => {
@@ -135,4 +135,27 @@ test("a trip becomes one event over its days in the reel's year, named by its la
   });
   expect(tripEvent({ from: "2025-12-28", to: "2026-01-03", label: "Norway", kind: "fun" }, 2026)).toMatchObject({ date: "2026-01-01", until: "2026-01-03" });
   expect(tripEvent({ from: "2026-07-01", to: "2026-07-01", kind: "fun" }, 2026)).toEqual({ id: "2026-07-01-trip", date: "2026-07-01", name: "Trip", kind: "trip" });
+});
+
+test("a whole list is put in place at once, trims kept, and the old one can be put back the same way", () => {
+  const cleared = setItems(EMPTY_PICKS, suggested, []);
+  expect(cleared.events[e.id].items).toEqual([]);
+  expect(cleared.events[e.id].cover).toBe("p1");   // reviewed from the suggestion: the cover stays chosen
+  const back = setItems(cleared, reviewed(cleared), [{ media: "v1", in: 1, out: 3 }, { media: "p1" }]);
+  expect(back.events[e.id].items).toEqual([{ media: "v1", in: 1, out: 3 }, { media: "p1" }]);
+});
+
+test("a festival day's whole list is replaced without touching the other days", () => {
+  const p = setItems(EMPTY_PICKS, suggested, [{ media: "a" }], day);
+  expect(p.events[e.id].days?.["2026-06-18"]).toEqual([{ media: "a" }]);
+  expect(p.events[e.id].items).toEqual(suggested.items);
+});
+
+test("an event made in the picker is taken away with its picks; one from events.json is not", () => {
+  const trip = { id: "t", date: "2026-01-17", until: "2026-02-01", name: "Trip", kind: "trip" };
+  const made = { ...addEvent(EMPTY_PICKS, trip), events: { t: { items: [{ media: "a" }] } } };
+  const gone = removeEvent(made, "t");
+  expect(gone.added).toEqual([]);
+  expect(gone.events.t).toBeUndefined();
+  expect(removeEvent(made, e.id)).toBe(made);
 });

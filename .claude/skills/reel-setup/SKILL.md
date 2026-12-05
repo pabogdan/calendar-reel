@@ -22,7 +22,7 @@ The goal is a person with their own events and photo folders looking at the pick
 
 - `Port 5170 is in use`: another picker is running. Close it, or set `REEL_PORT`.
 - Many files skipped as "unsupported type": RAW files and documents are ignored on purpose.
-- HEIC photos skipped: their ffmpeg cannot decode HEIC. They can export those photos as JPEG into a folder in `media`.
+- HEIC photos skipped with "HEIC needs ffmpeg 7.1 or newer": their ffmpeg is too old to put iPhone HEIC tiles together. Have them install a current one (winget `Gyan.FFmpeg`, Homebrew `ffmpeg`) and check that `ffmpeg -version` shows it, since an older copy earlier on PATH wins. Then run `npm run ingest` again; it reads the skipped files.
 - Footage on the wrong day: usually a trip in another time zone. Add the trip to `trips.json` with a `timezone` and run ingest again: capture times are worked out again from the times stored with each file, without making proxies again.
 - A media folder on a disk that is not plugged in: ingest keeps what it read from it before and says the folder was not found.
 - Footage dated today, flagged "date from file": the file has no capture time (forwarded or downloaded). The person moves it by hand in the picker.

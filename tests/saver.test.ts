@@ -48,3 +48,46 @@ test("a refused save reports the error and later edits start from the last saved
   expect(errors).toEqual(["hidden: expected array"]);
   expect(saver.current().hidden).toEqual(["ok"]);
 });
+
+const hide = (id: string) => (p: Picks) => ({ ...p, hidden: [...p.hidden, id] });
+
+test("edits are undone and redone in order, and a new edit after an undo drops what could be redone", async () => {
+  const api = fakeApi();
+  const steps: { undo: number; redo: number }[] = [];
+  const saver = createSaver(api, EMPTY_PICKS, () => {}, () => {}, (h) => steps.push(h));
+  await saver.edit(hide("a"));
+  await saver.edit(hide("b"));
+  await saver.undo();
+  expect(saver.current().hidden).toEqual(["a"]);
+  await saver.undo();
+  expect(saver.current().hidden).toEqual([]);
+  await saver.undo();                                  // nothing left: nothing saved
+  expect(api.saved).toHaveLength(4);
+  await saver.redo();
+  expect(saver.current().hidden).toEqual(["a"]);
+  expect(steps.at(-1)).toEqual({ undo: 1, redo: 1 });
+  await saver.edit(hide("c"));
+  expect(steps.at(-1)).toEqual({ undo: 2, redo: 0 });
+  await saver.redo();
+  expect(saver.current().hidden).toEqual(["a", "c"]);
+});
+
+test("an edit that changes nothing is not something to undo", async () => {
+  const steps: { undo: number; redo: number }[] = [];
+  const saver = createSaver(fakeApi(), EMPTY_PICKS, () => {}, () => {}, (h) => steps.push(h));
+  await saver.edit((p) => p);
+  expect(steps).toEqual([]);
+});
+
+test("an undo that cannot be saved keeps its step, so it can be tried again", async () => {
+  let fail = false;
+  const api = { savePicks: async (p: Picks) => { if (fail) throw new Error("offline"); return { picks: p }; } };
+  const saver = createSaver(api, EMPTY_PICKS, () => {}, () => {});
+  await saver.edit(hide("a"));
+  fail = true;
+  await saver.undo();
+  expect(saver.current().hidden).toEqual(["a"]);
+  fail = false;
+  await saver.undo();
+  expect(saver.current().hidden).toEqual([]);
+});

@@ -70,3 +70,37 @@ test("undated footage only fills weeks with nothing dated near", () => {
   expect(bedFootage([...june, ...undated], cells, 1)[juneRow].some((id) => id.startsWith("u"))).toBe(false);
   expect(new Set(bedFootage(undated, cells, 1)[juneRow])).toEqual(new Set(undated.map((u) => u.id)));
 });
+
+const dayOf = (id: string, pool: { id: string; day?: string }[]) => pool.find((p) => p.id === id)!.day;
+
+test("a burst of shots from one day fills no week: a week takes two from a day before more from any day", () => {
+  const burst = Array.from({ length: 200 }, (_, i) => ({ id: `b${i}`, day: "2026-05-10" }));
+  const others = Array.from({ length: 40 }, (_, i) => ({ id: `o${i}`, day: addDays("2026-04-01", i * 2) }));
+  const pool = [...burst, ...others];
+  const row = cells.find((c) => c.date === "2026-05-10")!.row;
+  const week = bedFootage(pool, cells, 3)[row];
+  expect(week).toHaveLength(12);
+  expect(week.filter((id) => id.startsWith("b")).length).toBeLessThanOrEqual(2);
+  // With nothing else, a week still fills up from the one day.
+  expect(bedFootage(burst, cells, 3)[row]).toHaveLength(12);
+});
+
+test("weeks near the same busy day show different shots of it", () => {
+  const burst = Array.from({ length: 200 }, (_, i) => ({ id: `b${i}`, day: "2026-05-10" }));
+  const table = bedFootage(burst, cells, 3);
+  const row = cells.find((c) => c.date === "2026-05-10")!.row;
+  expect(new Set([...table[row], ...table[row + 1], ...table[row + 2]]).size).toBeGreaterThan(24);
+});
+
+test("a wider reach draws each week's stills from further away, from more days", () => {
+  const daily = Array.from({ length: 365 }, (_, i) => ({ id: `d${i}`, day: addDays("2026-01-01", i) }));
+  const row = cells.find((c) => c.date === "2026-06-15")!.row;
+  const spanOf = (reach: "week" | "season" | "year") => {
+    const days = bedFootage(daily, cells, 5, reach)[row].map((id) => dayNum(dayOf(id, daily)!));
+    return Math.max(...days) - Math.min(...days);
+  };
+  expect(spanOf("week")).toBeLessThanOrEqual(24);
+  expect(spanOf("season")).toBeGreaterThan(24);
+  expect(spanOf("season")).toBeLessThanOrEqual(84 + 7);
+  expect(spanOf("year")).toBeGreaterThan(84 + 7);
+});

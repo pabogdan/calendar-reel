@@ -32,3 +32,10 @@ test("a one-day event shows its cover", () => {
   expect(coverForDay(r({}, { event: ev0, cover: "b" }), ev0.date, dayOf, isPhoto)).toBe("b");
 });
 const ev0 = ev("2026-06-17", "One night");
+
+test("a trip's day without footage of its own plays nothing and has no picture, rather than another place's", () => {
+  const trip = r({}, { event: { ...fest, kind: "trip" }, cover: "a" });
+  expect(itemsForDay(trip, "2026-06-19", dayOf)).toEqual([]);
+  expect(coverForDay(trip, "2026-06-19", dayOf, isPhoto)).toBeUndefined();
+  expect(itemsForDay(trip, "2026-06-18", dayOf)).toEqual([{ media: "b" }]);   // a day with footage still plays its own
+});

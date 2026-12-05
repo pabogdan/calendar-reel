@@ -1,6 +1,6 @@
 /** The edits the picker makes. Each returns new picks and leaves its input untouched. */
 import type { ResolvedEvent } from "./resolve";
-import { eventId, type Event, type EventPicks, type ItemRef, type Picks, type Trip } from "./schema";
+import { eventId, type BackdropSource, type Event, type EventPicks, type ItemRef, type Picks, type Trip } from "./schema";
 
 const withEvent = (picks: Picks, id: string, value: EventPicks): Picks => ({ ...picks, events: { ...picks.events, [id]: value } });
 
@@ -31,6 +31,14 @@ function editList(picks: Picks, id: string, at: DayRef | undefined, change: (ite
 export function toggleItem(picks: Picks, r: ResolvedEvent, mediaId: string, at?: DayRef): Picks {
   return editList(review(picks, r), r.event.id, at, (items) =>
     items.some((i) => i.media === mediaId) ? items.filter((i) => i.media !== mediaId) : [...items, { media: mediaId }]);
+}
+
+/**
+ * Replaces the whole list at once (with `at`, that day's): for adding or removing many clips in one go, and for undoing
+ * that. Trims are kept as given.
+ */
+export function setItems(picks: Picks, r: ResolvedEvent, items: ItemRef[], at?: DayRef): Picks {
+  return editList(review(picks, r), r.event.id, at, () => items.map((i) => ({ ...i })));
 }
 
 /** Adds a clip at the end unless it is already there. */
@@ -80,7 +88,7 @@ export function setNames(picks: Picks, names: Picks["names"] | undefined): Picks
 
 export function setBed(picks: Picks, bed: Picks["bed"] | undefined): Picks {
   const { bed: _, ...rest } = picks;
-  return bed && (bed.folders.length || bed.seed) ? { ...rest, bed } : rest;
+  return bed && (bed.folders.length || bed.seed || bed.reach !== "week") ? { ...rest, bed } : rest;
 }
 
 /** Names for one more or one fewer kind, starting from what the picks hold now (`present`: the kinds in the year). */
@@ -90,7 +98,7 @@ export function toggleNameKind(picks: Picks, kind: string, present: string[]): P
   return setNames(picks, { kinds: current.includes(kind) ? current.filter((k) => k !== kind) : [...current, kind] });
 }
 
-const bedOf = (picks: Picks) => picks.bed ?? { folders: [], seed: 0 };
+const bedOf = (picks: Picks): NonNullable<Picks["bed"]> => picks.bed ?? { folders: [], seed: 0, reach: "week" };
 
 export function addBedFolder(picks: Picks, folder: string): Picks {
   const bed = bedOf(picks);
@@ -104,6 +112,11 @@ export function removeBedFolder(picks: Picks, folder: string): Picks {
 
 export function shuffleBed(picks: Picks, seed: number): Picks {
   return setBed(picks, { ...bedOf(picks), seed });
+}
+
+/** How far from its own week each week's stills may come. */
+export function setBedReach(picks: Picks, reach: NonNullable<Picks["bed"]>["reach"]): Picks {
+  return setBed(picks, { ...bedOf(picks), reach });
 }
 
 export function setOpening(picks: Picks, ref: ItemRef | undefined): Picks {
@@ -150,10 +163,34 @@ export function addEvent(picks: Picks, event: Event): Picks {
   return picks.added.some((e) => e.id === event.id) ? picks : { ...picks, added: [...picks.added, event] };
 }
 
+/** Takes away an event made in the picker (one of `added`), with its picks. Events from events.json stay. */
+export function removeEvent(picks: Picks, id: string): Picks {
+  if (!picks.added.some((e) => e.id === id)) return picks;
+  const { [id]: _, ...events } = picks.events;
+  return { ...picks, added: picks.added.filter((e) => e.id !== id), events };
+}
+
 /** A trip as one event over its days in the reel's year, so each day shows what was filmed then. Add it with addEvent. */
 export function tripEvent(trip: Trip, year: number): Event {
   const date = trip.from < `${year}-01-01` ? `${year}-01-01` : trip.from;
   const until = trip.to > `${year}-12-31` ? `${year}-12-31` : trip.to;
   const name = trip.label ?? "Trip";
   return { id: eventId({ date, name }), date, ...(until > date ? { until } : {}), name, kind: "trip" };
+}
+
+/** Plays a background video just made: a new one keeps the strength and the stills setting the last one had. */
+export function chooseBackdrop(picks: Picks, made: { file: string; duration: number }, from: BackdropSource): Picks {
+  const { strength = 0.45, bed = false } = picks.backdrop ?? {};
+  return { ...picks, backdrop: { file: made.file, duration: made.duration, from, strength, bed } };
+}
+
+/** Changes how strongly the background video shows, or whether the footage bed's stills are laid over it. */
+export function setBackdropLook(picks: Picks, look: { strength?: number; bed?: boolean }): Picks {
+  return picks.backdrop ? { ...picks, backdrop: { ...picks.backdrop, ...look } } : picks;
+}
+
+/** Back to the plain dark background. The video file stays in the backdrops folder, so choosing it again is instant. */
+export function removeBackdrop(picks: Picks): Picks {
+  const { backdrop: _, ...rest } = picks;
+  return rest;
 }

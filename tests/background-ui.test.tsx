@@ -17,12 +17,12 @@ test("with no folders, the background says it uses footage from around each week
 });
 
 test("with folders holding nothing from this year, it says the default is used, and counts what is there", () => {
-  const out = html(state({ ...EMPTY_PICKS, bed: { folders: [folder], seed: 0 } }, [old]));
+  const out = html(state({ ...EMPTY_PICKS, bed: { folders: [folder], seed: 0, reach: "week" } }, [old]));
   expect(out).toContain("Nothing from this year in these folders yet");
   expect(out).toContain(folder);
   expect(out).toContain("1 photo");
 });
 
 test("a folder that cannot be found says so", () => {
-  expect(html(state({ ...EMPTY_PICKS, bed: { folders: [folder], seed: 0 } }), [folder])).toContain("not found");
+  expect(html(state({ ...EMPTY_PICKS, bed: { folders: [folder], seed: 0, reach: "week" } }), [folder])).toContain("not found");
 });

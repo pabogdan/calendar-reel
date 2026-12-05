@@ -84,6 +84,8 @@ export const MediaItem = z.object({
   duration: z.number().optional(),
   /** HDR video: its copies are tone-mapped to normal colour. */
   hdr: z.boolean().optional(),
+  /** A video's codec (h264, hevc, ...): an H.264 clip that is not HDR plays in the picker as it is, without a copy. */
+  codec: z.string().optional(),
   /** The times the file itself carries, kept so capture times can be worked out again when zones or trips change. */
   raw: z
     .object({
@@ -119,6 +121,28 @@ export const EventPicks = z.object({
 });
 export type EventPicks = z.infer<typeof EventPicks>;
 
+/** The built-in background patterns (see src/backdrop/pattern.ts). */
+export const BACKDROP_STYLES = ["swirl", "hilbert"] as const;
+export const BackdropSource = z.union([
+  z.object({ style: z.enum(BACKDROP_STYLES), seed: z.number().int().min(0) }),
+  z.object({ clip: z.string().min(1) }),
+]);
+export type BackdropSource = z.infer<typeof BackdropSource>;
+
+/**
+ * A video playing behind the whole reel, looped: a file in the workspace's backdrops folder, made from a built-in pattern
+ * or the owner's clip (`from`). `strength`: how much of it shows over the dark background. `bed`: the footage bed's
+ * stills are still laid over it; off, the video takes their place.
+ */
+export const Backdrop = z.object({
+  file: z.string().regex(/^[\w.-]+\.mp4$/, "a file name in the backdrops folder"),
+  duration: z.number().positive(),
+  from: BackdropSource,
+  strength: z.number().min(0).max(1).default(0.45),
+  bed: z.boolean().default(false),
+});
+export type Backdrop = z.infer<typeof Backdrop>;
+
 export const Picks = z.object({
   opening: ItemRef.optional(),
   /** Clips the fly-over dives into on the way: the camera goes down into the clip's square, plays it full screen, and flies on. */
@@ -128,8 +152,16 @@ export const Picks = z.object({
   added: z.array(Event).default([]),
   /** Which kinds of event are named in the fly-over; an event's own `feature` still wins. Unset: one by one, as before. */
   names: z.object({ kinds: z.union([z.literal("all"), z.array(z.string())]) }).optional(),
-  /** Folders the footage bed draws from (this year's footage only, nearest each week), and the shuffle's seed. */
-  bed: z.object({ folders: z.array(z.string()).default([]), seed: z.number().int().default(0) }).optional(),
+  /**
+   * Folders the footage bed draws from (this year's footage only), the shuffle's seed, and how far from its own week a
+   * week's stills may come: `week` nearest first, `season` six weeks either side, `year` any time.
+   */
+  bed: z.object({
+    folders: z.array(z.string()).default([]),
+    seed: z.number().int().default(0),
+    reach: z.enum(["week", "season", "year"]).default("week"),
+  }).optional(),
+  backdrop: Backdrop.optional(),
 });
 export type Picks = z.infer<typeof Picks>;
 

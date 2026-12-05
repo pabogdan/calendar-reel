@@ -61,3 +61,17 @@ export function resolveTakenAt(input: TimeInput, timezone: string, trips: Trip[]
   }
   return out(instant(DateTime.fromJSDate(input.fileMtime), timezone, trips) ?? DateTime.fromJSDate(input.fileMtime).setZone(timezone), "file-date")!;
 }
+
+/**
+ * The year a file's name says it was taken in, when that is plainly not `year`: phone names such as IMG_20170612_101500.
+ * New Year's Eve and New Year's Day are left to the full read, since a night or a time zone can move them across. Lets
+ * a whole library be passed over without opening files from other years.
+ */
+export function clearlyOtherYear(fileName: string, year: number): number | undefined {
+  const m = fileName.match(NAME);
+  if (!m) return undefined;
+  const { year: y, month, day } = parts(m);
+  if (y === year || y < 1990 || y > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return undefined;
+  if ((month === 12 && day === 31) || (month === 1 && day === 1)) return undefined;
+  return y;
+}

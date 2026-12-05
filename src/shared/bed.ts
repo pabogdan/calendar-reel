@@ -43,20 +43,48 @@ function random(seed: number) {
   };
 }
 
+/** How far from its own week the bed's footage for a week may come: nearest first, from six weeks either side, or from any time. */
+export const BED_REACH = { week: 0, season: 42, year: Infinity } as const;
+export type BedReach = keyof typeof BED_REACH;
+/** Shots from one day a week takes before it takes more from any day: a burst of near-identical photos fills no week. */
+const PER_DAY = 2;
+
+const hash = (text: string) => [...text].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7);
+
 /**
- * For each week row, 12 ids from the owner's bed folders: the 24 nearest in date to the week's middle (undated footage
- * counts as farthest of all), shuffled with `seed`. The same pool, cells and seed always give the same table.
+ * For each week row, 12 ids from the owner's bed folders, shuffled with `seed`. A week first takes up to two shots from
+ * each day, nearest days first (with a wider `reach`, the days within it in random order), and only then more from any
+ * one day; which shots of a day it takes differs from week to week. Undated footage counts as farthest of all. The same
+ * pool, cells, seed and reach always give the same table.
  */
-export function bedFootage(pool: { id: string; day?: string }[], cells: GridCell[], seed: number): string[][] {
+export function bedFootage(pool: { id: string; day?: string }[], cells: GridCell[], seed: number, reach: BedReach = "week"): string[][] {
   const rows = cells.length ? Math.max(...cells.map((c) => c.row)) + 1 : 0;
+  const window = BED_REACH[reach];
+  const days = new Map<string, number[]>();   // day to the pool positions of its footage; undated footage each on its own
+  pool.forEach((p, i) => {
+    const key = p.day ?? `?${i}`;
+    days.set(key, [...(days.get(key) ?? []), i]);
+  });
   return Array.from({ length: rows }, (_, r) => {
     const week = cells.filter((c) => c.row === r);
     const mid = week.reduce((n, c) => n + dayNumber(c.date), 0) / week.length;
-    const near = pool
-      .map((p, i) => ({ id: p.id, i, d: p.day ? Math.abs(dayNumber(p.day) - mid) : Infinity }))
-      .sort((a, b) => a.d - b.d || a.i - b.i)
+    const ranked: { i: number; tier: number; d: number }[] = [];
+    for (const [day, members] of days) {
+      const away = day.startsWith("?") ? Infinity : Math.abs(dayNumber(day) - mid);
+      const pick = random(hash(`${seed}:${r}:${day}`));
+      // Within the reach, days come in random order (a whole year at most, so "any time" is still a random order).
+      const d = away !== Infinity && away <= window ? pick() * Math.min(window, 366) : away;
+      const order = [...members];
+      for (let k = order.length - 1; k > 0; k--) {
+        const j = Math.floor(pick() * (k + 1));
+        [order[k], order[j]] = [order[j], order[k]];
+      }
+      order.forEach((i, k) => ranked.push({ i, tier: k < PER_DAY ? 0 : k, d }));
+    }
+    const near = ranked
+      .sort((a, b) => a.tier - b.tier || a.d - b.d || a.i - b.i)
       .slice(0, POOL)
-      .map((p) => p.id);
+      .map((p) => pool[p.i].id);
     const next = random(seed * 1000 + r);
     for (let i = near.length - 1; i > 0; i--) {
       const j = Math.floor(next() * (i + 1));

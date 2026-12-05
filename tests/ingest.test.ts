@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeAll, describe, expect, test } from "vitest";
 import { prepareDemoWorkspace } from "../examples/demo/make-media";
 import { probe } from "../src/ingest/probe";
+import { makeVideoCopies } from "../src/ingest/importFile";
 import { runIngest } from "../src/ingest/run";
 import { MediaItem } from "../src/shared/schema";
 
@@ -41,16 +42,24 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
     for (const v of items.filter((i) => i.type === "video")) {
       expect(v.files.small && v.files.large).toBeTruthy();
       expect(v.duration).toBeGreaterThan(0);
+      expect(v.codec).toBe("h264");
+      // Only the thumbnail is made now; the playable copies when first needed (see makeVideoCopies).
+      expect(existsSync(join(ws.root, "proxies", v.files.small!))).toBe(false);
+      expect(existsSync(join(ws.root, "proxies", v.files.large!))).toBe(false);
     }
   });
 
-  test("a rotated clip is reported and proxied upright", async () => {
+  test("a rotated clip is reported upright, and both its copies, made later from one read, are upright", async () => {
     const rotated = saved().find((i) => i.path.includes("rotated"))!;
     expect(rotated.timeSource).toBe("video-meta");
     expect(rotated.height).toBeGreaterThan(rotated.width);
+    await makeVideoCopies(rotated, join(ws.root, "proxies"));
     const small = await probe(join(ws.root, "proxies", rotated.files.small!));
+    const large = await probe(join(ws.root, "proxies", rotated.files.large!));
     expect(small.height).toBeGreaterThan(small.width);
-  });
+    expect(large.height).toBe(720);
+    expect(small.height).toBe(240);
+  }, 60_000);
 
   test("a portrait photo stored sideways with EXIF orientation 6 is proxied upright, turned once", async () => {
     const portrait = saved().find((i) => i.path.includes("portrait"))!;
@@ -101,12 +110,12 @@ describe.skipIf(!hasFfmpeg)("ingest on the demo media", () => {
 
   test("rebuilding media.json reuses the proxies already made", async () => {
     const video = saved().find((i) => i.type === "video")!;
-    const small = join(ws.root, "proxies", video.files.small!);
-    const before = statSync(small).mtimeMs;
+    const thumb = join(ws.root, "proxies", video.files.thumb);
+    const before = statSync(thumb).mtimeMs;
     rmSync(join(ws.root, "media.json"));
     const r = await runIngest(ws, {});
     expect(r.added).toBe(files);
-    expect(statSync(small).mtimeMs).toBe(before);
+    expect(statSync(thumb).mtimeMs).toBe(before);
   }, 120_000);
 
   test("progress is saved at least every 5 files, before they are reported", async () => {

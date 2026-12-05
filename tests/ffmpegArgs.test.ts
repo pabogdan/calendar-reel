@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { imageArgs, posterArgs, thumbArgs, videoProxyArgs } from "../src/ingest/ffmpegArgs";
+import { photoArgs, thumbArgs, videoCopiesArgs, videoProxyArgs, videoThumbArgs } from "../src/ingest/ffmpegArgs";
 
 const awkward = "C:/Photos/Concerts, festivals/Týr/clip 1.mp4";
 
@@ -24,25 +24,50 @@ test("a proxy of a window reads only that part of the clip", () => {
 });
 
 test("a photo is turned upright from its EXIF rotation, since ffmpeg does not do it for JPEG", () => {
-  expect(imageArgs("p.jpg", "o.jpg", 1080, 90).join(" ")).toContain("transpose=1");
-  expect(imageArgs("p.jpg", "o.jpg", 1080, 270).join(" ")).toContain("transpose=2");
-  expect(imageArgs("p.jpg", "o.jpg", 1080, 0).join(" ")).not.toContain("transpose");
+  expect(photoArgs("p.jpg", "o.jpg", "t.jpg", 1080, 256, 90).join(" ")).toContain("transpose=1");
+  expect(photoArgs("p.jpg", "o.jpg", "t.jpg", 1080, 256, 270).join(" ")).toContain("transpose=2");
+  expect(photoArgs("p.jpg", "o.jpg", "t.jpg", 1080, 256, 0).join(" ")).not.toContain("transpose");
 });
 
 test("thumbnails are square crops", () => {
   expect(thumbArgs("p.jpg", "t.jpg", 256).join(" ")).toContain("crop=256:256");
 });
 
-test("posters are spread over the clip", () => {
-  const args = posterArgs("v.mp4", "poster-%d.jpg", 3, 12);
-  expect(args.join(" ")).toContain("fps=0.25");
-  expect(args).toContain("3");
+test("a photo's large copy and thumbnail come from one read of the original", () => {
+  const args = photoArgs("p.jpg", "large.jpg", "thumb.jpg", 1920);
+  expect(args.filter((a) => a === "-i")).toHaveLength(1);
+  expect(args).toContain("large.jpg");
+  expect(args.at(-1)).toBe("thumb.jpg");
+  // No named input: ffmpeg's own choice is the whole picture, which for an iPhone HEIC means its tiles put together.
+  expect(args[args.indexOf("-filter_complex") + 1]).not.toMatch(/^\[/);
+});
+
+test("a video's thumbnail seeks before reading, so only a frame's worth of the original is read", () => {
+  const args = videoThumbArgs("v.mov", "t.jpg", 256, 1);
+  expect(args.indexOf("-ss")).toBeLessThan(args.indexOf("-i"));
+  expect(args.join(" ")).toContain("crop=256:256");
+  expect(videoThumbArgs("v.mov", "t.jpg", 256, 1, true).join(" ")).toContain("tonemap");
+});
+
+test("a video's small and large copies come from one read, tone-mapped once when HDR", () => {
+  const args = videoCopiesArgs("v.mov", "small.mp4", "large.mp4", 240, 720, true);
+  expect(args.filter((a) => a === "-i")).toHaveLength(1);
+  expect(args.join(" ").match(/tonemap=hable/g)).toHaveLength(1);
+  expect(args.at(-1)).toBe("small.mp4");
+  expect(args).toContain("large.mp4");
+  expect(videoCopiesArgs("v.mov", "s.mp4", "l.mp4", 240, 720).join(" ")).not.toContain("tonemap");
 });
 
 test("an HDR clip is tone-mapped to normal colour; other clips are left as they are", () => {
   const vf = (args: string[]) => args[args.indexOf("-vf") + 1];
   const hdr = vf(videoProxyArgs("in.mp4", "out.mp4", 240, undefined, true));
-  expect(hdr).toMatch(/^zscale=t=linear.*tonemap=tonemap=hable.*zscale=t=bt709:m=bt709:r=tv,format=yuv420p,/);
-  expect(hdr.endsWith("scale='if(gte(iw,ih),240,-2)':'if(gte(iw,ih),-2,240)'")).toBe(true);
+  expect(hdr).toMatch(/zscale=t=linear.*tonemap=tonemap=hable.*zscale=t=bt709:m=bt709:r=tv,format=yuv420p$/);
+  expect(hdr.startsWith("scale='if(gte(iw,ih),240,-2)':'if(gte(iw,ih),-2,240)',")).toBe(true);
   expect(vf(videoProxyArgs("in.mp4", "out.mp4", 240))).not.toContain("tonemap");
+});
+
+test("an HDR clip is scaled down before it is tone-mapped, so the costly colour work runs on the small picture", () => {
+  const vf = videoProxyArgs("in.mov", "out.mp4", 240, undefined, true).join(" ");
+  expect(vf.indexOf("scale=")).toBeGreaterThan(-1);
+  expect(vf.indexOf("scale=")).toBeLessThan(vf.indexOf("tonemap"));
 });

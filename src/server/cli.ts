@@ -15,7 +15,9 @@ const publicUrl = `http://127.0.0.1:${port}`;
 const ws = findWorkspace(process.cwd());
 
 function start(): Promise<Server> {
-  const server = createApp(ws, { publicUrl, render: renderReel, pastedDir: pastedDir(process.cwd(), ws) }).listen(port, "127.0.0.1");
+  // The picker and Studio make the reel's video copies ahead, while idle; a render makes what it needs first anyway.
+  const background = command !== "render";
+  const server = createApp(ws, { publicUrl, render: renderReel, pastedDir: pastedDir(process.cwd(), ws), background }).listen(port, "127.0.0.1");
   return new Promise((resolve, reject) => {
     server.once("listening", () => resolve(server));
     server.once("error", (err: NodeJS.ErrnoException) =>

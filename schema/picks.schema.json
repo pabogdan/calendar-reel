@@ -158,8 +158,84 @@
             "seed": {
               "type": "integer",
               "default": 0
+            },
+            "reach": {
+              "type": "string",
+              "enum": [
+                "week",
+                "season",
+                "year"
+              ],
+              "default": "week"
             }
           },
+          "additionalProperties": false
+        },
+        "backdrop": {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^[\\w.-]+\\.mp4$"
+            },
+            "duration": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "from": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "style": {
+                      "type": "string",
+                      "enum": [
+                        "swirl",
+                        "hilbert"
+                      ]
+                    },
+                    "seed": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "style",
+                    "seed"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "clip": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "clip"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "strength": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1,
+              "default": 0.45
+            },
+            "bed": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [
+            "file",
+            "duration",
+            "from"
+          ],
           "additionalProperties": false
         }
       },

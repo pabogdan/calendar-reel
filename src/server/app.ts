@@ -6,22 +6,37 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { makeBackdrop, type MadeBackdrop } from "../backdrop/make";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
-import { idOf, importFile, SUPPORTED } from "../ingest/importFile";
+import { idOf, importFile, makeVideoCopies, SUPPORTED } from "../ingest/importFile";
 import { probe } from "../ingest/probe";
 import { FLAG_FONT_PATH } from "../shared/flags";
-import { IngestProgress, isStale } from "../shared/ingestProgress";
-import { BedItem, Config, EMPTY_PICKS, ItemRef, MediaItem, Picks, Trip } from "../shared/schema";
+import { IngestProgress, isStale, running } from "../shared/ingestProgress";
+import { BackdropSource, BedItem, Config, EMPTY_PICKS, ItemRef, MediaItem, Picks, Trip } from "../shared/schema";
 import { readJson, writeJsonAtomic, type Workspace } from "../shared/workspace";
 import { scanBed, type BedProgress } from "./bedScan";
+import { createCopier, URGENCY } from "./copier";
+import { estimate, secondsLeft, type RenderStats } from "../shared/renderTime";
 import { buildStoryboard } from "../shared/storyboard";
 import { loadState, reelData, type State } from "./state";
 
-export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void }) => Promise<string>;
-/** `pastedDir`: where photos and videos pasted or dropped onto squares are kept (see pasted.ts). */
-export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn; pastedDir?: string };
-type Job = { state: "idle" | "running" | "done" | "failed"; progress: number; output?: string; error?: string };
+/** `signal`: aborted when the render is cancelled; the render then stops and rejects. */
+export type RenderFn = (opts: { dataUrl: string; outFile: string; onProgress: (p: number) => void; signal?: AbortSignal }) => Promise<string>;
+/**
+ * `pastedDir`: where photos and videos pasted or dropped onto squares are kept (see pasted.ts). `background`: make the
+ * reel's video copies ahead, while nothing else is going on.
+ */
+export type AppOptions = { publicUrl: string; today?: string; render?: RenderFn; pastedDir?: string; background?: boolean };
+/**
+ * A render: `stage` while running; `secondsLeft` while running and `estimate` (a whole render) otherwise, when there is
+ * a speed to go on; `tookSeconds` once done.
+ */
+type Job = {
+  state: "idle" | "running" | "done" | "failed" | "cancelled"; progress: number; stage?: "preparing" | "rendering";
+  secondsLeft?: number; estimate?: number; tookSeconds?: number; output?: string; error?: string;
+};
+const RenderStatsFile = z.object({ secondsPerFrame: z.number().positive() });
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
@@ -46,7 +61,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       return;
     }
     const origin = req.headers.origin;
-    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path === FLAG_FONT_PATH || req.path.startsWith("/media/") || req.path.startsWith("/bed/"))) {
+    if (origin && LOCAL_ORIGIN.test(origin) && (req.path === "/api/reel" || req.path === FLAG_FONT_PATH || req.path.startsWith("/media/") || req.path.startsWith("/bed/") || req.path.startsWith("/backdrop/"))) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Vary", "Origin");
     }
@@ -78,6 +93,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   app.get("/api/state", (_req, res) => {
     const state = loadState(ws, day());
     void prepare(state);
+    if (opts.background) copier.later(played(state));
     scanBedFolders();
     res.json(state);
   });
@@ -137,7 +153,47 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     return index.byId;
   };
 
-  app.get("/media/:id/:variant", (req, res) => {
+  // A video's playable copies are made when first needed, so the import only makes thumbnails. One the picker is waiting
+  // for goes first; until both copies are made, the request waits.
+  const proxies = join(ws.root, "proxies");
+  const copier = createCopier({
+    make: async (item) => {
+      if (!existsSync(item.path)) throw new Error("original not found");   // its disk is unplugged
+      await makeVideoCopies(item, proxies);
+    },
+    ready: (item) => !!item.files.small && !!item.files.large && existsSync(join(proxies, item.files.small)) && existsSync(join(proxies, item.files.large)),
+    idle: () => {
+      // An import reads the same disk: background copies wait until it is done.
+      try {
+        const p = readJson(ws, "ingest-progress.json", IngestProgress.optional(), undefined);
+        return !p || !running(p) || isStale(p, Date.now());
+      } catch {
+        return true;
+      }
+    },
+  });
+  // Whether a video plays in the browser as it is (H.264, not HDR), so the picker's player can be sent the original.
+  const asIs = new Map<string, boolean>();
+  const playsAsIs = async (item: MediaItem): Promise<boolean> => {
+    if (!existsSync(item.path)) return false;
+    if (item.codec) return item.codec === "h264" && !item.hdr;
+    if (!asIs.has(item.id)) asIs.set(item.id, await probe(item.path).then((p) => p.codec === "h264" && !p.hdr, () => false));
+    return asIs.get(item.id)!;
+  };
+  const sent = (res: Response) => (err?: Error) => {
+    if (err && !res.headersSent) res.sendStatus(404);
+  };
+
+  // What the picker shows now (an event's clips): their copies are made next, so they play at once when clicked.
+  app.post("/api/warm", (req, res) => {
+    const ids = z.object({ ids: z.array(z.string()).max(500) }).safeParse(req.body);
+    if (!ids.success) return void res.status(400).json({ error: "ids: a list of media ids" });
+    const byId = mediaById();
+    copier.soon(ids.data.ids.map((id) => byId.get(id)).filter((m): m is MediaItem => m?.type === "video"));
+    res.json({ queued: copier.pending() });
+  });
+
+  app.get("/media/:id/:variant", async (req, res) => {
     const item = mediaById().get(req.params.id);
     const v = req.params.variant;
     const poster = /^poster-(\d+)$/.exec(v);
@@ -149,9 +205,15 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
       res.sendStatus(404);
       return;
     }
-    res.sendFile(join(ws.root, "proxies", file), { maxAge: "1h" }, (err) => {
-      if (err && !res.headersSent) res.sendStatus(404);
-    });
+    if (item && item.type === "video" && (v === "small" || v === "large") && !existsSync(join(proxies, file))) {
+      if (v === "large" && (await playsAsIs(item))) {
+        // The picker's player gets the original: no copy to wait for. Browsers play H.264 in a .mov as they do in an .mp4.
+        res.type("video/mp4");
+        return void res.sendFile(item.path, { maxAge: "1h", dotfiles: "allow" }, sent(res));
+      }
+      if (!(await copier.want(item, URGENCY.now))) return void res.sendStatus(404);
+    }
+    res.sendFile(join(proxies, file), { maxAge: "1h" }, sent(res));
   });
 
   // The opening and each dive fill the screen, so their windows get full-size copies. They are made ahead (when the picker
@@ -182,23 +244,37 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   };
   const prepareOne = (copy: ReturnType<typeof clipCopies>[number]): Promise<boolean> => {
     const file = hqPath(copy.item.id, copy.name);
+    const item = copy.item;
     if (existsSync(file)) return Promise.resolve(true);
+    if (!existsSync(item.path)) return Promise.resolve(false);   // its disk is unplugged
     if (!making.has(file)) {
       const tmp = file.replace(/\.mp4$/, ".tmp.mp4");
       mkdirSync(dirname(file), { recursive: true });
-      // Media read before HDR was noted has no `hdr`: ask the original, so a full-screen clip is never washed out.
-      const hdr = copy.item.hdr !== undefined ? Promise.resolve(copy.item.hdr) : probe(copy.item.path).then((p) => p.hdr, () => false);
-      making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(copy.item.path, tmp, HQ_SIDE, copy, isHdr)))
+      // Media read before HDR was noted has no `hdr`: ask the original, so a clip is never washed out.
+      const hdr = item.hdr !== undefined ? Promise.resolve(item.hdr) : probe(item.path).then((p) => p.hdr, () => false);
+      making.set(file, hdr.then((isHdr) => run("ffmpeg", videoProxyArgs(item.path, tmp, HQ_SIDE, copy, isHdr)))
         .then(() => (renameSync(tmp, file), true), () => (rmSync(tmp, { force: true }), false))
         .finally(() => making.delete(file)));
     }
     return making.get(file)!;
   };
-  /** Makes the missing copies, one at a time; true when there are copies and all of them are ready. */
-  const prepare = async (state: State): Promise<boolean> => {
+  /** The videos the reel plays in its squares, the opening and dives included. */
+  const played = (state: State): MediaItem[] => {
+    const ids = new Set<string>();
+    for (const r of state.resolved.events) for (const ref of [...r.items, ...Object.values(r.days).flat()]) ids.add(ref.media);
+    for (const ref of [state.resolved.opening, ...(state.resolved.dives ?? [])]) if (ref) ids.add(ref.media);
+    return state.media.filter((m) => m.type === "video" && ids.has(m.id) && !state.picks.hidden.includes(m.id));
+  };
+  /**
+   * Makes the missing full-size copies, one at a time; true when there are copies and all of them are ready. With
+   * `forRender`, also the playable copies of every video the reel plays, so the render never waits on one frame by frame.
+   */
+  const prepare = async (state: State, forRender = false): Promise<boolean> => {
     const copies = clipCopies(state);
+    const squares = forRender ? Promise.all(played(state).map((item) => copier.want(item, URGENCY.render))) : undefined;
     let all = copies.length > 0;
     for (const copy of copies) all = (await prepareOne(copy)) && all;
+    await squares;
     return all;
   };
   const ready = (state: State) =>
@@ -257,6 +333,32 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     }
   });
 
+  // The background video: made here from a built-in pattern or the owner's clip, kept in the backdrops folder, and named in
+  // the picks by the picker. The request waits until the file is made (seconds for a pattern); the same source twice is
+  // made once.
+  const backdrops = join(ws.root, "backdrops");
+  const makingBackdrop = new Map<string, Promise<MadeBackdrop>>();
+  app.post("/api/backdrop", async (req, res) => {
+    const from = BackdropSource.safeParse(req.body);
+    if (!from.success) return void res.status(400).json({ error: "Send a pattern ({ style, seed }) or a video ({ clip: its path })" });
+    const source = "clip" in from.data ? { clip: from.data.clip.trim().replace(/^"|"$/g, "") } : from.data;
+    const key = JSON.stringify(source);
+    if (!makingBackdrop.has(key)) {
+      const { output } = readJson(ws, "reel.config.json", Config);
+      makingBackdrop.set(key, makeBackdrop(backdrops, source, output).finally(() => makingBackdrop.delete(key)));
+    }
+    try {
+      res.json({ ...(await makingBackdrop.get(key)!), from: source });
+    } catch (err) {
+      res.status(400).json({ error: `Could not make the background video: ${(err as Error).message.split("\n")[0]}` });
+    }
+  });
+
+  app.get("/backdrop/:file", (req, res) => {
+    if (!/^[\w.-]+\.mp4$/.test(req.params.file)) return void res.sendStatus(404);
+    res.sendFile(join(backdrops, req.params.file), { maxAge: "1h" }, sent(res));
+  });
+
   app.get(FLAG_FONT_PATH, (_req, res) => {
     if (!existsSync(FLAG_FONT_FILE)) return void res.sendStatus(404);
     res.sendFile(FLAG_FONT_FILE, { maxAge: "1d" });
@@ -264,12 +366,35 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
 
   app.get("/api/reel", (_req, res) => {
     const state = loadState(ws, day());
-    res.json(reelData(state, opts.publicUrl, ready(state)));
+    res.json(reelData(state, opts.publicUrl, ready(state), (file) => existsSync(join(backdrops, file))));
   });
 
   app.post("/api/prepare", async (_req, res) => {
-    res.json({ hq: await prepare(loadState(ws, day())) });
+    res.json({ hq: await prepare(loadState(ws, day()), true) });
   });
+
+  // One render at a time: first the copies it needs ("preparing"), then the frames ("rendering"). Each finished render
+  // leaves its speed in render-stats.json, which estimates the next one; Cancel stops it at once.
+  const lastStats = (): RenderStats | undefined => {
+    try {
+      return readJson(ws, "render-stats.json", RenderStatsFile.optional(), undefined);
+    } catch {
+      return undefined;
+    }
+  };
+  let renders = 0;
+  let current: { id: number; controller: AbortController; frames: number; renderingSince?: number } | undefined;
+  const status = (): Job => {
+    if (job.state === "running" && current) {
+      const elapsed = current.renderingSince ? (Date.now() - current.renderingSince) / 1000 : 0;
+      const left = secondsLeft(job.progress, elapsed, current.frames, lastStats());
+      return left === undefined ? job : { ...job, secondsLeft: Math.round(left) };
+    }
+    if (job.state === "running") return job;
+    const s = loadState(ws, day());
+    const whole = estimate(buildStoryboard(s.resolved, s.cells, s.config).totalFrames, lastStats());
+    return whole === undefined ? job : { ...job, estimate: Math.round(whole) };
+  };
 
   app.post("/api/render", (_req, res) => {
     if (job.state === "running") {
@@ -282,19 +407,49 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     }
     const state = loadState(ws, day());
     const { config } = state;
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
     mkdirSync(join(ws.root, "out"), { recursive: true });
     const outFile = join(ws.root, "out", `reel-${config.year}-${stamp}.mp4`);
-    job = { state: "running", progress: 0 };
-    prepare(state)
-      .then(() => opts.render!({ dataUrl: `${opts.publicUrl}/api/reel`, outFile, onProgress: (p) => (job.progress = p) }))
-      .then((output) => (job = { state: "done", progress: 1, output }))
-      .catch((err: Error) => (job = { state: "failed", progress: job.progress, error: err.message }));
+    const run = { id: ++renders, controller: new AbortController(), frames: buildStoryboard(state.resolved, state.cells, config).totalFrames } as NonNullable<typeof current>;
+    const mine = () => current?.id === run.id;
+    current = run;
+    job = { state: "running", progress: 0, stage: "preparing" };
+    prepare(state, true)
+      .then(() => {
+        run.controller.signal.throwIfAborted();
+        run.renderingSince = Date.now();
+        if (mine()) job = { ...job, stage: "rendering" };
+        return opts.render!({
+          dataUrl: `${opts.publicUrl}/api/reel`, outFile, signal: run.controller.signal,
+          onProgress: (p) => void (mine() && (job.progress = p)),
+        });
+      })
+      .then((output) => {
+        if (!mine()) return;
+        const took = (Date.now() - run.renderingSince!) / 1000;
+        writeJsonAtomic(ws, "render-stats.json", { secondsPerFrame: took / run.frames });
+        job = { state: "done", progress: 1, output, tookSeconds: Math.round(took) };
+        current = undefined;
+      })
+      .catch((err: Error) => {
+        if (run.controller.signal.aborted) return void rmSync(outFile, { force: true });   // a cancelled render leaves no half file
+        if (!mine()) return;
+        job = { state: "failed", progress: job.progress, error: err.message };
+        current = undefined;
+      });
     res.status(202).json(job);
   });
 
+  app.post("/api/render/cancel", (_req, res) => {
+    if (job.state !== "running" || !current) return void res.status(409).json(job);
+    current.controller.abort();
+    current = undefined;
+    job = { state: "cancelled", progress: job.progress };
+    res.json(status());
+  });
+
   app.get("/api/render", (_req, res) => {
-    res.json(job);
+    res.json(status());
   });
 
   const picker = join(REPO, "dist", "picker");

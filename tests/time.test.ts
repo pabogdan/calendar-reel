@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolveTakenAt } from "../src/ingest/time";
+import { clearlyOtherYear, resolveTakenAt } from "../src/ingest/time";
 import type { Trip } from "../src/shared/schema";
 
 const AMS = "Europe/Amsterdam";
@@ -52,4 +52,13 @@ test("a zeroed or garbled EXIF date is ignored", () => {
 test("a video creation time of 1970 or 1904 (unset) is ignored", () => {
   expect(resolveTakenAt({ videoCreationTime: "1970-01-01T00:00:00Z", fileName: "x.mp4", fileMtime: new Date("2026-05-01T10:00:00Z") }, AMS, []).timeSource)
     .toBe("file-date");
+});
+
+test("a file whose name carries a date well inside another year is known to be from that year without opening it", () => {
+  expect(clearlyOtherYear("IMG_20170612_101500.jpg", 2026)).toBe(2017);
+  expect(clearlyOtherYear("VID_20250704_221000.mp4", 2026)).toBe(2025);
+  expect(clearlyOtherYear("20260412_101500.jpg", 2026)).toBeUndefined();     // the reel's own year: it is read
+  expect(clearlyOtherYear("IMG_20251231_233000.jpg", 2026)).toBeUndefined(); // New Year's Eve may count towards either year
+  expect(clearlyOtherYear("IMG_20270101_003000.jpg", 2026)).toBeUndefined();
+  expect(clearlyOtherYear("holiday.jpg", 2026)).toBeUndefined();
 });

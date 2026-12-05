@@ -72,7 +72,7 @@ describe.skipIf(!hasFfmpeg)("copies from another year made by an earlier run", (
 });
 
 describe.skipIf(!hasFfmpeg)("progress while importing", () => {
-  test("it counts the files found, then each new file read of all those to read", async () => {
+  test("it checks every new file's year first, then copies the reel's year, counting both", async () => {
     const library = mkdtempSync(join(tmpdir(), "reel-progress-"));
     const ws = { root: join(library, "Reel") };
     mkdirSync(ws.root, { recursive: true });
@@ -80,10 +80,17 @@ describe.skipIf(!hasFfmpeg)("progress while importing", () => {
     still(join(library, "20260601_120000.png"));
     still(join(library, "20230301_090000.png"));
     writeFileSync(join(ws.root, "reel.config.json"), JSON.stringify({ media: [library], timezone: "Europe/Amsterdam", year: 2026 }));
-    const steps: { phase: string; done: number; total: number }[] = [];
-    await runIngest(ws, { onProgress: (p) => steps.push(p) });
-    const read = steps.filter((s) => s.phase === "reading");
-    expect(read[0]).toMatchObject({ done: 0, total: 3 });
-    expect(read.at(-1)).toMatchObject({ done: 3, total: 3, added: 2, otherYear: 1 });
+    writeFileSync(join(library, "IMG_20190505_120000.jpg"), "not even a picture: its name says 2019, so it is never opened");
+    const steps: { phase: string; done: number; total: number; work?: number; workDone?: number }[] = [];
+    const report = await runIngest(ws, { onProgress: (p) => steps.push(p) });
+    expect(report.skipped).toEqual([]);
+    // First every new file is checked for its year, then only the reel's year is copied.
+    const checked = steps.filter((s) => s.phase === "checking");
+    expect(checked[0]).toMatchObject({ done: 0, total: 4 });
+    expect(checked.at(-1)).toMatchObject({ done: 4, total: 4, otherYear: 2 });
+    const copied = steps.filter((s) => s.phase === "copying");
+    expect(copied[0]).toMatchObject({ done: 0, total: 2 });
+    expect(copied.at(-1)).toMatchObject({ done: 2, total: 2, added: 2 });
+    expect(copied.at(-1)!.workDone).toBe(copied.at(-1)!.work);
   }, 60_000);
 });

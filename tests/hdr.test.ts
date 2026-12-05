@@ -13,7 +13,7 @@ const make = (out: string, extra: string[]) =>
 let ready = false;
 
 beforeAll(() => {
-  ready = make(hdr, ["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=none"])
+  ready = make(hdr, ["-c:v", "libx265", "-pix_fmt", "yuv420p10le", "-vf", "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc", "-x265-params", "log-level=none"])
     && make(sdr, ["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
 }, 60_000);
 

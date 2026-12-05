@@ -8,7 +8,7 @@ You choose what plays where in a small local picker, then render. Everything run
 
 ## Quick start
 
-You need Node 20 or later and ffmpeg (with ffprobe) on your PATH.
+You need Node 20 or later and ffmpeg (with ffprobe) on your PATH. For iPhone HEIC photos ffmpeg must be 7.1 or newer: older ones cannot put their tiles together, and those photos are skipped with a message saying so (`ffmpeg -version`; on Windows, `winget install Gyan.FFmpeg`, and make sure no older ffmpeg comes before it on PATH).
 
 ```bash
 npm install
@@ -19,8 +19,9 @@ Then, with [Claude Code](https://claude.com/claude-code) in this folder, ask it 
 
 1. Make a workspace folder outside this repo and write `reel.local.json` here: `{"workspace": "/path/to/workspace"}`.
 2. In the workspace, write `reel.config.json` (`media` folders, `timezone`, `year`) and `events.json` (see below).
-3. `npm run ingest` reads your media and makes small copies for the reel (re-run any time; it only reads new files). It prints how far it is and the time left, and the picker shows the same as a bar while it runs.
-4. `npm run picker` opens the picker. Pick footage, trim clips, choose highlights, the opening moment (its trim sets how long it plays) and clips to dive into, press Render. On a day of a trip, "Make this trip an event" gives the trip's days squares of their own for holiday footage.
+3. `npm run ingest` reads your media and makes small copies for the reel (re-run any time; it only reads new files). It first checks each new file's year, passing over files whose name already says another year (`IMG_20170612_...`) without opening them, then makes thumbnails and photo copies for the reel's year only. A video's playable copies (720 px for the picker, 240 px for the reel) are made from one read of it when first needed: the picker prepares the clips of the event you open, an H.264 clip plays from the original meanwhile, and while no import is running the picker prepares the rest of the reel's clips in the background. A render makes any still missing before it starts. It prints how far it is and the time left, and the picker shows the same as a bar while it runs.
+4. `npm run picker` opens the picker. Pick footage, trim clips, choose highlights, the opening moment (its trim sets how long it plays) and clips to dive into, press Render. After the first render the button says about how long a render takes; while one runs it shows the time left, and Cancel stops it. On a day of a trip, "Make this trip an event" gives the trip's days squares of their own for holiday footage.
+5. Optionally, a video behind the whole reel: in the picker's Background section, make a colour swirl or a warped Hilbert curve (each press a new one, about ten seconds to make), or paste the path of a clip of your own. Either becomes a seamless loop the reel's size in the workspace's `backdrops` folder; an own clip is cut to its first 30 seconds, with its end crossfaded into its start. Choose how strongly it shows; it replaces the footage stills under the calendar unless you tick them back on.
 
 `npm run studio` opens Remotion Studio to scrub through the reel; `npm run render` renders without the picker.
 
@@ -34,7 +35,8 @@ Everything personal lives in the workspace, never in this repo.
 | `events.json` | `{date, name, kind, until?, venue?, city?}` per event | you or the `reel-import-events` skill |
 | `trips.json` | optional `{from, to, kind: work/fun/other, label?, timezone?}`, drawn as outlined areas; a label naming countries ("Chile and Peru") puts their flags on the trip | you |
 | `media.json` | every photo and video found, with capture time and proxies | `npm run ingest` |
-| `picks.json` | what plays in each square, trims, highlights, opening, dives, hidden items | the picker |
+| `picks.json` | what plays in each square, trims, highlights, opening, dives, hidden items, the background video | the picker |
+| `backdrops/` | background videos made from a pattern or your own clip | the picker |
 
 JSON Schemas for all of them are in [`schema/`](schema/). There are no money fields, and imports drop any they find.
 
@@ -43,6 +45,7 @@ Footage is matched to events by capture time (EXIF, video metadata, the file nam
 ## How it is built
 
 - `src/ingest`: scans folders, reads capture times, makes proxies with ffmpeg.
+- `src/backdrop`: the background video: the built-in patterns, drawn in plain code and piped to ffmpeg, and loops of your own clips.
 - `src/shared`: matching, picks and suggestions, grid layout, storyboard and camera. Pure and tested.
 - `src/server`: a local server (127.0.0.1) for the picker and the renderer.
 - `src/picker`: the footage picker (React, Vite).

@@ -43,9 +43,11 @@ export async function makeDemoMedia(dir: string): Promise<number> {
     await run("ffmpeg", ["-y", "-v", "error", ...source(hue), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
       "-metadata", `creation_time=${utc}`, encoded]);
     if (rotated) {
-      // A phone clip stored landscape with a rotation flag; the flag only survives a stream copy.
-      await run("ffmpeg", ["-y", "-v", "error", "-i", encoded, "-c", "copy", "-metadata:s:v:0", "rotate=90",
-        "-metadata", `creation_time=${utc}`, out]);
+      // A phone clip stored landscape with a rotation flag; the flag only survives a stream copy. ffmpeg 6 and newer take
+      // the flag as an input option; older ones only as a "rotate" tag.
+      const tail = ["-c", "copy", "-metadata", `creation_time=${utc}`, out];
+      await run("ffmpeg", ["-y", "-v", "error", "-display_rotation", "90", "-i", encoded, ...tail])
+        .catch(() => run("ffmpeg", ["-y", "-v", "error", "-i", encoded, "-metadata:s:v:0", "rotate=90", ...tail]));
       rmSync(encoded);
     }
   }

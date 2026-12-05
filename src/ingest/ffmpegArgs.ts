@@ -15,17 +15,74 @@ const TONEMAP = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap
 
 /**
  * H.264 without audio, long side `side` px; ffmpeg's default autorotation turns phone clips upright. `window` copies only
- * that part; `hdr` tone-maps an HDR clip to normal colour first.
+ * that part; `hdr` tone-maps an HDR clip to normal colour, after scaling it down: the colour work on a 4K picture costs
+ * about as much again as everything else.
  */
 export function videoProxyArgs(input: string, output: string, side: number, window?: { start: number; end: number }, hdr = false): string[] {
   const part = window ? ["-ss", String(window.start), "-to", String(window.end)] : [];
-  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", hdr ? `${TONEMAP},${longSide(side)}` : longSide(side),
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-movflags", "+faststart", output];
+  return ["-y", "-v", "error", ...part, "-i", input, "-an", "-vf", hdr ? `${longSide(side)},${TONEMAP}` : longSide(side), ...H264, output];
 }
 
-export function imageArgs(input: string, output: string, side: number, rotation = 0): string[] {
-  return ["-y", "-v", "error", "-noautorotate", "-i", input, "-vf", [...upright(rotation), longSide(side)].join(","),
-    "-frames:v", "1", "-q:v", "3", output];
+/** Kept for players and the reel: H.264 without audio, in the pixel format every browser plays, ready to start streaming. */
+const h264 = (crf: number) => ["-c:v", "libx264", "-preset", "veryfast", "-crf", String(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart"];
+const H264 = h264(23);
+const square = (size: number) => `scale=${size}:${size}:force_original_aspect_ratio=increase,crop=${size}:${size}`;
+
+/**
+ * A photo's large copy (long side `side`) and its square thumbnail, from one read of the original: decoding a big JPEG
+ * is most of the work, so it is done once. The filter's input is left unnamed so that ffmpeg picks the whole picture: an
+ * iPhone HEIC is a grid of tiles, which ffmpeg (7.1 and newer) puts together only for its default choice.
+ */
+export function photoArgs(input: string, large: string, thumb: string, side: number, thumbSize = 256, rotation = 0): string[] {
+  const chain = [...upright(rotation), longSide(side)].join(",");
+  return ["-y", "-v", "error", "-noautorotate", "-i", input, "-filter_complex", `${chain},split=2[l][t0];[t0]${square(thumbSize)}[t]`,
+    "-map", "[l]", "-frames:v", "1", "-q:v", "3", large, "-map", "[t]", "-frames:v", "1", "-q:v", "4", thumb];
+}
+
+/**
+ * A video's square thumbnail from one frame `at` seconds in, read straight from the original: the seek comes before the
+ * input, so only that part of the file is read. ffmpeg turns phone clips upright itself.
+ */
+export function videoThumbArgs(input: string, output: string, size = 256, at = 0, hdr = false): string[] {
+  return ["-y", "-v", "error", "-ss", String(at), "-i", input, "-vf", hdr ? `${square(size)},${TONEMAP}` : square(size),
+    "-frames:v", "1", "-q:v", "4", output];
+}
+
+/**
+ * A video's two everyday copies from one read of the original: `large` (long side `largeSide`, for the picker's player)
+ * and `small` (for the reel's squares), made from the large picture. Decoding the original is most of the work.
+ */
+export function videoCopiesArgs(input: string, small: string, large: string, smallSide: number, largeSide: number, hdr = false): string[] {
+  const first = hdr ? `${longSide(largeSide)},${TONEMAP}` : longSide(largeSide);
+  return ["-y", "-v", "error", "-i", input, "-filter_complex", `[0:v]${first},split=2[l][s0];[s0]${longSide(smallSide)}[s]`,
+    "-map", "[l]", ...H264, large, "-map", "[s]", ...H264, small];
+}
+
+const fill = (width: number, height: number) => `scale=${width}:${height}:force_original_aspect_ratio=increase,crop=${width}:${height}`;
+const secs = (n: number) => String(Number(n.toFixed(3)));
+
+/**
+ * A built-in background pattern: frames piped in raw (RGB) at `low` size, scaled up to the reel's size and blurred, which
+ * is what smudges it. Gradients band at the usual quality, so a little more is kept.
+ */
+export function patternArgs(output: string, low: { width: number; height: number }, size: { width: number; height: number }, fps: number, blur: number): string[] {
+  return ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${low.width}x${low.height}`, "-r", String(fps), "-i", "-",
+    "-vf", `scale=${size.width}:${size.height}:flags=bicubic,gblur=sigma=${secs(blur)}`, ...h264(19), output];
+}
+
+/**
+ * The owner's clip as a background loop: its first `seconds`, filling the reel's frame, with its last `fade` seconds
+ * crossfaded into its start. The loop is `seconds - fade` long and ends where it begins, so it repeats without a jump.
+ */
+export function backdropClipArgs(input: string, output: string, size: { width: number; height: number; fps: number }, seconds: number, fade: number, hdr = false): string[] {
+  const picture = hdr ? `${fill(size.width, size.height)},${TONEMAP}` : `${fill(size.width, size.height)},format=yuv420p`;
+  const graph = [
+    `[0:v]${picture},fps=${size.fps},split[a][b]`,
+    `[a]trim=start=${secs(fade)},setpts=PTS-STARTPTS[late]`,
+    `[b]trim=end=${secs(fade)},setpts=PTS-STARTPTS[early]`,
+    `[late][early]xfade=transition=fade:duration=${secs(fade)}:offset=${secs(seconds - 2 * fade)}[v]`,
+  ].join(";");
+  return ["-y", "-v", "error", "-t", secs(seconds), "-i", input, "-an", "-filter_complex", graph, "-map", "[v]", ...H264, output];
 }
 
 /** A square crop from the middle; for videos taken from about a second in. */
@@ -33,11 +90,4 @@ export function thumbArgs(input: string, output: string, size = 256, rotation = 
   const seek = at === undefined ? [] : ["-ss", String(at)];
   const vf = [...upright(rotation), `scale=${size}:${size}:force_original_aspect_ratio=increase`, `crop=${size}:${size}`];
   return ["-y", "-v", "error", ...seek, "-noautorotate", "-i", input, "-vf", vf.join(","), "-frames:v", "1", "-q:v", "4", output];
-}
-
-/** `count` square stills spread evenly over a clip of `duration` seconds. */
-export function posterArgs(input: string, outputPattern: string, count: number, duration: number, size = 256): string[] {
-  const rate = Number((count / Math.max(duration, 0.1)).toFixed(4));
-  const vf = [`fps=${rate}`, `scale=${size}:${size}:force_original_aspect_ratio=increase`, `crop=${size}:${size}`];
-  return ["-y", "-v", "error", "-i", input, "-vf", vf.join(","), "-frames:v", String(count), "-q:v", "4", outputPattern];
 }

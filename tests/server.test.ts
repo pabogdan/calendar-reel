@@ -193,7 +193,7 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the opening's full-
   const hqRoot = mkdtempSync(join(tmpdir(), "reel-hq-hdr-"));
   const clip = join(hqRoot, "clip.mp4");
   const made = spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=30:duration=4", "-c:v", "libx265",
-    "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc", "-x265-params", "log-level=none", clip]);
+    "-pix_fmt", "yuv420p10le", "-vf", "setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc", "-x265-params", "log-level=none", clip]);
   if (made.status !== 0) return;
   const video = media("2026-03-13T21:00:00+01:00", { path: clip, type: "video", duration: 4, files: { small: "v/small.mp4", thumb: "v/thumb.jpg", posters: [] } });
   writeFileSync(join(hqRoot, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
@@ -228,6 +228,38 @@ test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("an untrimmed openin
     const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
     await fetch(`${url}/api/prepare`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
     expect((await (await fetch(`${url}/api/reel`)).json()).media[video.id].hq).toBe(`http://x/media/${video.id}/hq-0.0-5.0`);   // 2 s opening + 2.5 s pull-back + 0.5 s margin
+  } finally {
+    srv.close();
+  }
+}, 60_000);
+
+test.skipIf(spawnSync("ffmpeg", ["-version"]).status !== 0)("the player gets an H.264 original as it is; any other clip waits for its copies, made in one go", async () => {
+  const root = mkdtempSync(join(tmpdir(), "reel-copies-later-"));
+  const h264 = join(root, "plain.mp4");
+  const hevc = join(root, "phone.mov");
+  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=2", "-pix_fmt", "yuv420p", h264]);
+  spawnSync("ffmpeg", ["-y", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=2", "-c:v", "libx265", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p", hevc]);
+  const files = (dir: string) => ({ small: `${dir}/small.mp4`, large: `${dir}/large.mp4`, thumb: `${dir}/thumb.jpg`, posters: [] });
+  const plain = media("2026-03-13T21:00:00+01:00", { path: h264, type: "video", duration: 2, codec: "h264", files: files("p") });
+  const phone = media("2026-03-13T21:05:00+01:00", { path: hevc, type: "video", duration: 2, files: files("h") });   // codec not noted: asked of the file
+  writeFileSync(join(root, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(root, "media.json"), JSON.stringify([plain, phone]));
+  const srv = createApp({ root }, { publicUrl: "http://x", today: "2026-12-01" }).listen(0, "127.0.0.1");
+  await new Promise((r) => srv.once("listening", r));
+  const url = (m: { id: string }, v: string) => `http://127.0.0.1:${(srv.address() as AddressInfo).port}/media/${m.id}/${v}`;
+  try {
+    const original = await fetch(url(plain, "large"));
+    expect(original.status).toBe(200);
+    expect(Number(original.headers.get("content-length"))).toBe(readFileSync(h264).length);
+    expect(existsSync(join(root, "proxies", "p", "large.mp4"))).toBe(false);
+
+    const copy = await fetch(url(phone, "large"));
+    expect(copy.status).toBe(200);
+    expect((await copy.arrayBuffer()).byteLength).toBe(readFileSync(join(root, "proxies", "h", "large.mp4")).length);
+    expect(existsSync(join(root, "proxies", "h", "small.mp4"))).toBe(true);   // made in the same go
+
+    expect((await fetch(url(plain, "small"))).status).toBe(200);              // the reel's square needs a copy even so
+    expect(existsSync(join(root, "proxies", "p", "small.mp4"))).toBe(true);
   } finally {
     srv.close();
   }

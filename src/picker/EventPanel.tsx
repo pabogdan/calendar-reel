@@ -5,14 +5,26 @@ import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { coverForDay, itemsForDay } from "../shared/days";
 import { clipSeconds } from "../shared/storyboard";
-import { addEvent, addItem, followNames, hideMedia, moveItem, review, setCover, setDiveTrim, setFeature, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
-import { eventId, type Picks } from "../shared/schema";
+import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, review, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
+import { eventId, type ItemRef, type MediaItem, type Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor, nearby } from "./candidates";
 import { onToggle } from "./onToggle";
 import { Trimmer } from "./Trimmer";
 
 type Props = { state: State; cell: GridCell; api: Api; save: (change: (p: Picks) => Picks) => void };
+
+/** How many of the clips on screen are made ready ahead. */
+const WARM = 40;
+
+/** Asks the server to get the videos on screen ready to play, in order, whenever the list changes. Draws nothing. */
+function Warm({ api, media }: { api: Api; media: (MediaItem | undefined)[] }) {
+  const ids = [...new Set(media.filter((m) => m?.type === "video").map((m) => m!.id))].slice(0, WARM).join(",");
+  useEffect(() => {
+    if (ids) void api.warm(ids.split(",")).catch(() => {});
+  }, [api, ids]);
+  return null;
+}
 
 /** "Wed 17 Jun" */
 export const dayLabel = (date: string) =>
@@ -22,11 +34,20 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const [tab, setTab] = useState(0);
   const [day, setDay] = useState(cell.date);
   const [widen, setWiden] = useState(false);
+  // A multi-day event (a festival, a trip) offers each day's own footage, so a trip's places stay on their own days.
+  const [wholeEvent, setWholeEvent] = useState(false);
   const [other, setOther] = useState<string>();
   const [playing, setPlaying] = useState<string>();
   const [dragging, setDragging] = useState<number>();
   const [adding, setAdding] = useState({ count: 0, error: "" });
+  // The footage clicked last, and whether that click picked it: Shift+click does the same to every clip in between.
+  const [anchor, setAnchor] = useState<{ media: string; on: boolean }>();
   const addFiles = useRef<(files: File[]) => void>(undefined);
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // A new day opens at its top (its cover), even when the page was scrolled down through the last day's list.
+    if (top.current && top.current.getBoundingClientRect().top < 0) top.current.scrollIntoView({ block: "start" });
+  }, []);
   useEffect(() => {
     // Ctrl+V of a copied photo anywhere in the picker, except while typing in a field.
     const onPaste = (e: ClipboardEvent) => {
@@ -55,7 +76,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
     const trip = (state.trips ?? []).find((t) => t.from <= cell.date && cell.date <= t.to);
     const asEvent = trip && tripEvent(trip, state.config.year);
     return (
-      <div className="panel">
+      <div className="panel" ref={top}>
         <h2>{dayLabel(cell.date)}</h2>
         <p className="sub">No event on this day{trip ? `, during the trip ${trip.label ? `to ${trip.label} ` : ""}(${dayLabel(trip.from)} to ${dayLabel(trip.to)})` : ""}.</p>
         <div className="row-controls">
@@ -94,14 +115,22 @@ export function EventPanel({ state, cell, api, save }: Props) {
   const today = days.includes(day) ? day : days[0];
   const list = days.length ? itemsForDay(r, today, dayOf) : r.items;
   const at: DayRef | undefined = days.length ? { day: today, plays: list } : undefined;
+  const oneDay = days.length > 0 && !wholeEvent && !widen;
   const candidates = (other ? candidatesFor(r.event, state.media, state.config.nightEndsAt, false, other)
+    : oneDay ? candidatesFor(r.event, state.media, state.config.nightEndsAt, false, today)
     : candidatesFor(r.event, state.media, state.config.nightEndsAt, widen)).filter((m) => !hidden.has(m.id));
   const order = new Map(list.map((i, n) => [i.media, n + 1]));
   const isOpening = (id: string) => state.resolved.opening?.media === id;
   const isDive = (id: string) => !!state.picks.dives?.some((d) => d.media === id);
   const when = r.event.until ? `${r.event.date} to ${r.event.until}` : r.event.date;
-  const shown = list.find((i) => i.media === playing) ?? list.find((i) => byId.get(i.media)?.type === "video") ?? list[0];
+  // The picture the grid shows for this square: shown first, so what was chosen is seen without looking for it.
+  const coverId = coverForDay(r, today ?? r.event.date, dayOf, (id) => byId.get(id)?.type === "photo");
+  const coverItem = coverId ? list.find((i) => i.media === coverId) ?? { media: coverId } : undefined;
+  const coverListed = !!coverId && list.some((i) => i.media === coverId);
+  const shown = list.find((i) => i.media === playing) ?? (playing && playing === coverId ? coverItem : undefined)
+    ?? coverItem ?? list.find((i) => byId.get(i.media)?.type === "video") ?? list[0];
   const shownMedia = shown && byId.get(shown.media);
+  const shownAt = shown ? list.findIndex((i) => i.media === shown.media) : -1;
   addFiles.current = async (files) => {
     setAdding({ count: files.length, error: "" });
     for (const file of files) {
@@ -115,6 +144,29 @@ export function EventPanel({ state, cell, api, save }: Props) {
       setAdding((a) => ({ ...a, count: a.count - 1 }));
     }
   };
+  const inList = new Set(list.map((i) => i.media));
+  const kindOf = (id: string) => byId.get(id)?.type;
+  const photos = list.filter((i) => kindOf(i.media) === "photo").length;
+  const videos = list.length - photos;
+  const shownOff = candidates.filter((m) => !inList.has(m.id));
+  const shownOn = candidates.filter((m) => inList.has(m.id));
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  /** Puts a new list in place of the square's; Undo (Ctrl+Z) puts the old one back. */
+  const bulk = (_said: string, next: ItemRef[]) => save((p) => setItems(p, r, next, at));
+  const add = (ms: MediaItem[]) => [...list, ...ms.filter((m) => !inList.has(m.id)).map((m) => ({ media: m.id }))];
+  const without = (ids: Set<string>) => list.filter((i) => !ids.has(i.media));
+  const clickFootage = (m: MediaItem, shift: boolean) => {
+    const from = anchor ? candidates.findIndex((c) => c.id === anchor.media) : -1;
+    const to = candidates.findIndex((c) => c.id === m.id);
+    if (shift && anchor && from >= 0 && to >= 0) {
+      const run = candidates.slice(Math.min(from, to), Math.max(from, to) + 1);
+      if (anchor.on) bulk(`Added ${plural(run.filter((c) => !inList.has(c.id)).length, "clip")}`, add(run));
+      else bulk(`Removed ${plural(run.filter((c) => inList.has(c.id)).length, "clip")}`, without(new Set(run.map((c) => c.id))));
+      return;
+    }
+    setAnchor({ media: m.id, on: !inList.has(m.id) });
+    save((p) => toggleItem(p, r, m.id, at));
+  };
   const trim = (mediaId: string, a: number, b: number, duration: number) =>
     save((p) => {
       const next = setTrim(review(p, r), r.event.id, mediaId, a, b, duration, at);
@@ -124,6 +176,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
   return (
     <div
       className="panel"
+      ref={top}
       onDragOver={(e) => e.dataTransfer.types.includes("Files") && e.preventDefault()}
       onDrop={(e) => {
         if (!e.dataTransfer.files.length) return;
@@ -138,7 +191,14 @@ export function EventPanel({ state, cell, api, save }: Props) {
           ))}
         </div>
       )}
-      <h2>{r.event.name}</h2>
+      <Warm api={api} media={[shownMedia, ...list.map((i) => byId.get(i.media)), ...candidates]} />
+      <h2>
+        {r.event.name}
+        {state.picks.added.some((e) => e.id === r.event.id) && (
+          <button className="title-action" onClick={() => save((p) => removeEvent(p, r.event.id))}
+            title="Made in the picker: take it away with its picks (Undo brings it back)">Remove this event</button>
+        )}
+      </h2>
       <p className="sub">
         {when}
         {r.event.venue ? ` · ${r.event.venue}` : ""}
@@ -165,6 +225,20 @@ export function EventPanel({ state, cell, api, save }: Props) {
 
       {shown && shownMedia && (
         <div className="player">
+          <p className="player-caption">
+            {shown.media === coverId ? <strong className="cover-mark">Cover</strong> : <strong>{shownAt + 1}.</strong>}{" "}
+            {shownMedia.type === "video" ? `video, ${shownMedia.duration?.toFixed(1)} s` : "photo"}
+            {shown.media === coverId
+              ? ` · the picture for ${days.length ? dayLabel(today) : "this square"} in the grid`
+              : shownAt >= 0 ? ` of ${list.length} in this square` : ""}
+            {shown.media === coverId && !coverListed && (
+              <>
+                <span style={{ color: "#e0a030" }}> · not in the list below, so the square does not play it</span>{" "}
+                <button onClick={() => save((p) => addItem(p, r, shown.media, at))}>Add it</button>
+              </>
+            )}
+            {coverId && shown.media !== coverId && <> <button onClick={() => setPlaying(coverId)}>Show the cover</button></>}
+          </p>
           {shownMedia.type === "video" && shownMedia.duration ? (
             <Trimmer
               key={shownMedia.id}
@@ -182,6 +256,18 @@ export function EventPanel({ state, cell, api, save }: Props) {
 
       <h3>{days.length ? `${dayLabel(today)} plays, in order` : "In this square, in order"}</h3>
       {list.length === 0 && <p className="muted">Nothing yet: the square shows the event's colour. Click footage below to add it.</p>}
+      {list.length > 1 && (
+        <div className="row-controls">
+          <button onClick={() => bulk(`Removed all ${plural(list.length, "clip")}`, [])}>Remove all {list.length}</button>
+          {photos > 0 && videos > 0 && (
+            <>
+              <button onClick={() => bulk(`Removed ${plural(photos, "photo")}`, list.filter((i) => kindOf(i.media) !== "photo"))}>Remove the {plural(photos, "photo")}</button>
+              <button onClick={() => bulk(`Removed ${plural(videos, "video")}`, list.filter((i) => kindOf(i.media) === "photo"))}>Remove the {plural(videos, "video")}</button>
+            </>
+          )}
+        </div>
+      )}
+
       <div className="picked-list">
         {list.map((item, n) => {
           const m = byId.get(item.media);
@@ -204,7 +290,7 @@ export function EventPanel({ state, cell, api, save }: Props) {
                   {n + 1}. {m.type === "video" ? `Video, ${m.duration?.toFixed(1)} s` : "Photo"}
                   {m.timeSource === "assigned" ? " · added by hand" : ` · ${m.takenAt.slice(11, 16)}`}
                   {item.in !== undefined && <span className="muted"> · {item.in.toFixed(1)}–{item.out?.toFixed(1)} s</span>}
-                  {(days.length ? coverForDay(r, today, dayOf, (id) => byId.get(id)?.type === "photo") : r.cover) === m.id && <span className="muted"> · cover</span>}
+                  {coverId === m.id && <span className="cover-mark"> · cover</span>}
                   {isOpening(m.id) && <span style={{ color: "#ffd34d" }} title="The opening plays its trimmed part (1 to 10 s), or 2 s untrimmed"> · opening, {clipSeconds(item, 2).toFixed(1)} s</span>}
                   {isDive(m.id) && <span style={{ color: "#5ec8f0" }} title="A dive plays its trimmed part (1 to 10 s), or 3 s untrimmed"> · dived into, {clipSeconds(item, 3).toFixed(1)} s</span>}
                   {m.timeSource === "file-date" && <span style={{ color: "#e0a030" }}> · date from file</span>}
@@ -212,8 +298,10 @@ export function EventPanel({ state, cell, api, save }: Props) {
                 </div>
                 <div className="path">{m.path}</div>
                 <div className="actions" onClick={(e) => e.stopPropagation()}>
-                  <button onClick={() => save((p) => setCover(p, r, m.id, days.length ? today : undefined))}
-                    title={days.length ? `The picture for ${dayLabel(today)} in the grid` : "The picture for this square in the grid"}>Cover</button>
+                  <button onClick={() => save((p) => setCover(p, r, m.id, days.length ? today : undefined))} disabled={coverId === m.id}
+                    title={days.length ? `The picture for ${dayLabel(today)} in the grid` : "The picture for this square in the grid"}>
+                    {coverId === m.id ? "The cover" : "Cover"}
+                  </button>
                   <button onClick={() => save((p) => setOpening(p, isOpening(m.id) ? undefined : { media: m.id, in: item.in, out: item.out }))}>
                     {isOpening(m.id) ? "Not the opening" : "Use as opening"}
                   </button>
@@ -239,8 +327,14 @@ export function EventPanel({ state, cell, api, save }: Props) {
       </p>
       {adding.error && <p className="notice error" style={{ margin: "0 0 10px" }}>Not added: {adding.error}</p>}
 
-      <h3>Footage from {other ? dayLabel(other) : `${widen ? "around " : ""}this event`}</h3>
+      <h3>Footage from {other ? dayLabel(other) : oneDay ? dayLabel(today) : `${widen ? "around " : ""}this event`}</h3>
       <div className="row-controls">
+        {!other && days.length > 0 && (
+          <label className="check">
+            <input type="checkbox" checked={wholeEvent || widen} disabled={widen} onChange={(e) => setWholeEvent(e.target.checked)} />
+            Show the whole event
+          </label>
+        )}
         {!other && (
           <label className="check">
             <input type="checkbox" checked={widen} onChange={(e) => setWiden(e.target.checked)} />
@@ -253,11 +347,17 @@ export function EventPanel({ state, cell, api, save }: Props) {
             onChange={(e) => setOther(e.target.value || undefined)} />
         </label>
         {other && <button onClick={() => setOther(undefined)}>Back to this event</button>}
+        {shownOff.length > 0 && <button onClick={() => bulk(`Added ${plural(shownOff.length, "clip")}`, add(shownOff))}>Add all {shownOff.length} shown</button>}
+        {shownOn.length > 0 && (
+          <button onClick={() => bulk(`Removed ${plural(shownOn.length, "clip")}`, without(new Set(shownOn.map((m) => m.id))))}>Remove the {shownOn.length} shown</button>
+        )}
       </div>
+      {candidates.length > 1 && <p className="muted hint">Shift+click picks or drops every clip between your last click and this one.</p>}
       {candidates.length === 0 && <p className="muted">No footage found for {other ? "that day" : "these days"}.</p>}
       <div className="thumbs">
         {candidates.map((m) => (
-          <div key={m.id} className={`thumb${order.has(m.id) ? " picked" : ""}`} onClick={() => save((p) => toggleItem(p, r, m.id, at))}
+          <div key={m.id} className={`thumb${order.has(m.id) ? " picked" : ""}${anchor?.media === m.id ? " anchor" : ""}`}
+            onMouseDown={(e) => e.shiftKey && e.preventDefault()} onClick={(e) => clickFootage(m, e.shiftKey)}
             title={`${m.path}\n${m.takenAt}`}>
             <img src={api.mediaUrl(m.id, "thumb")} alt="" loading="lazy" />
             <span className="badge">{m.type === "video" ? `▶ ${m.duration?.toFixed(0)}s` : m.takenAt.slice(11, 16)}</span>

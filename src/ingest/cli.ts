@@ -21,12 +21,15 @@ process.on("SIGINT", () => {
 });
 
 const startedAt = new Date().toISOString();
-let readingSince: string | undefined;
+let phaseSince: string | undefined;
 let last: IngestStep = { phase: "looking", found: 0, done: 0, total: 0, added: 0, otherYear: 0 };
 let written = 0;
 let printed = 0;
 const progress = (phase: IngestProgress["phase"]): IngestProgress =>
-  ({ ...last, phase, startedAt, ...(readingSince ? { readingSince } : {}), updatedAt: new Date().toISOString() });
+  ({
+    ...last, phase, startedAt, ...(phaseSince ? { phaseSince } : {}),
+    ...(phase === "finished" || phase === "stopped" ? { stoppedIn: last.phase } : {}), updatedAt: new Date().toISOString(),
+  });
 const write = (p: IngestProgress) => {
   try {
     writeJsonAtomic(ws, PROGRESS_FILE, p);
@@ -44,11 +47,12 @@ const report = await runIngest(ws, {
     if (line.startsWith("skipped")) console.log(line);
   },
   onProgress: (step) => {
-    if (step.phase === "reading" && !readingSince) readingSince = new Date().toISOString();
+    const changed = step.phase !== last.phase;
+    if (changed) phaseSince = new Date().toISOString();
     last = step;
     const now = Date.now();
-    if (now - written >= WRITE_EVERY_MS) (written = now), write(progress(step.phase));
-    if (now - printed >= PRINT_EVERY_MS) (printed = now), console.log(describe(progress(step.phase), now));
+    if (changed || now - written >= WRITE_EVERY_MS) (written = now), write(progress(step.phase));
+    if (changed || now - printed >= PRINT_EVERY_MS) (printed = now), console.log(describe(progress(step.phase), now));
   },
 });
 write(progress(stop.signal.aborted ? "stopped" : "finished"));
