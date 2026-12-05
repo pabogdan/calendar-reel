@@ -4,7 +4,8 @@ import type { State } from "../server/state";
 import type { GridCell } from "../shared/cells";
 import { eachDay, nightDate } from "../shared/dates";
 import { coverForDay, itemsForDay } from "../shared/days";
-import { turnOf, turnTransform } from "../shared/rotation";
+import { turnOf, turnTransform, type Turn } from "../shared/rotation";
+import { turnedFrame } from "./turned";
 import { clipSeconds } from "../shared/storyboard";
 import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, review, rotateMedia, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
 import { eventId, type ItemRef, type MediaItem, type Picks } from "../shared/schema";
@@ -32,8 +33,8 @@ export const dayLabel = (date: string) =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).replace(",", "");
 
 export function EventPanel({ state, cell, api, save }: Props) {
-  /** Footage turned the way the owner set it; `aspect` for a box shaped like the footage rather than a square. */
-  const turned = (id: string, aspect?: number) => ({ transform: turnTransform(turnOf(state.picks, id), aspect) });
+  /** Footage turned the way the owner set it, in a square box. */
+  const turned = (id: string) => ({ transform: turnTransform(turnOf(state.picks, id)) });
   const [tab, setTab] = useState(0);
   const [day, setDay] = useState(cell.date);
   const [widen, setWiden] = useState(false);
@@ -248,12 +249,13 @@ export function EventPanel({ state, cell, api, save }: Props) {
               src={api.mediaUrl(shownMedia.id, "large")}
               poster={api.mediaUrl(shownMedia.id, "thumb")}
               duration={shownMedia.duration}
-              style={turned(shownMedia.id, shownMedia.width / shownMedia.height)}
+              turn={turnOf(state.picks, shownMedia.id)}
+              aspect={shownMedia.width / shownMedia.height}
               value={[shown.in ?? 0, shown.out ?? shownMedia.duration]}
               onChange={([a, b]) => trim(shownMedia.id, a, b, shownMedia.duration!)}
             />
           ) : (
-            <img src={api.mediaUrl(shownMedia.id, "large")} style={turned(shownMedia.id, shownMedia.width / shownMedia.height)} alt="" />
+            <LargePhoto src={api.mediaUrl(shownMedia.id, "large")} turn={turnOf(state.picks, shownMedia.id)} aspect={shownMedia.width / shownMedia.height} />
           )}
         </div>
       )}
@@ -375,4 +377,11 @@ export function EventPanel({ state, cell, api, save }: Props) {
       </div>
     </div>
   );
+}
+
+/** The large preview of a photo; a turned one sits in a frame of its turned shape (see turned.ts). */
+function LargePhoto({ src, turn, aspect }: { src: string; turn: Turn; aspect: number }) {
+  if (!turn) return <img src={src} alt="" />;
+  const { frame, media } = turnedFrame(turn, aspect, 420);
+  return <div style={frame}><img src={src} style={media} alt="" /></div>;
 }
