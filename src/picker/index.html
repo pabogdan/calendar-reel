@@ -41,6 +41,11 @@
       .trim .row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
       .trim input[type=range] { flex: 1; }
       .player { margin: 10px 0; }
+      .guide-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; }
+      .guide { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 22px; max-width: 520px; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+      .guide h2 { margin: 2px 0 10px; }
+      .guide p { line-height: 1.5; }
+      .guide .row { display: flex; gap: 10px; align-items: center; margin: 16px 0 0; }
       .closing-preview { position: fixed; top: 64px; right: 16px; z-index: 20; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
       .closing-preview .row { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
       .closing-preview img { display: block; height: calc(100vh - 140px); aspect-ratio: 9 / 16; object-fit: contain; background: #000; border-radius: 6px; }
