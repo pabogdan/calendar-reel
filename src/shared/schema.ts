@@ -26,6 +26,8 @@ export const Config = z.object({
   captions: z.boolean().default(true),
   /** The opening's and dives' own sound in the reel (the squares are always silent). */
   sound: z.boolean().default(true),
+  /** Renders draw on the graphics card (about twice as fast); false draws on the processor. */
+  gpu: z.boolean().default(true),
   output: z
     .object({ width: z.number().int(), height: z.number().int(), fps: z.number().int() })
     .default({ width: 1080, height: 1920, fps: 30 }),

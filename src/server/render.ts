@@ -6,10 +6,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RenderFn, StillFn } from "./app";
+import type { ReelProps } from "../reel/Reel";
 import { checkSpace, withBundle } from "./space";
+import { renderSpeed, withGpuFallback } from "./speed";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const ENTRY = join(REPO, "src", "reel", "index.ts");
+
+/** Whether the config lets the render draw on the graphics card (the composition's props carry the reel's data). */
+const gpuOf = (props: Record<string, unknown>) => (props as ReelProps).data?.config.gpu !== false;
 
 export const renderReel: RenderFn = async ({ dataUrl, outFile, onProgress, signal }) => {
   checkSpace(tmpdir());
@@ -21,7 +26,7 @@ export const renderReel: RenderFn = async ({ dataUrl, outFile, onProgress, signa
     // Cancelling stops Remotion's browsers and encoder at once.
     const { cancelSignal, cancel } = makeCancelSignal();
     signal?.addEventListener("abort", () => cancel(), { once: true });
-    await renderMedia({
+    await withGpuFallback(gpuOf(composition.props), (gpu, started) => renderMedia({
       cancelSignal,
       composition,
       serveUrl,
@@ -29,8 +34,9 @@ export const renderReel: RenderFn = async ({ dataUrl, outFile, onProgress, signa
       muted: false,   // the opening's and dives' own sound (see src/shared/sound.ts)
       outputLocation: outFile,
       inputProps,
-      onProgress: ({ progress }) => onProgress(progress),
-    });
+      ...renderSpeed(gpu),
+      onProgress: ({ progress, renderedFrames }) => (renderedFrames > 0 && started(), onProgress(progress)),
+    }), signal);
     return outFile;
   });
 };
@@ -55,6 +61,6 @@ export const renderReelStill: StillFn = async ({ dataUrl, frame, outFile }) => {
   const serveUrl = await stillBundle;
   const inputProps = { dataUrl };
   const composition = await selectComposition({ serveUrl, id: "Reel", inputProps });
-  await renderStill({ composition, serveUrl, inputProps, output: outFile, imageFormat: "png",
-    frame: frame === "last" ? composition.durationInFrames - 1 : frame });
+  await withGpuFallback(gpuOf(composition.props), (gpu) => renderStill({ composition, serveUrl, inputProps, output: outFile,
+    imageFormat: "png", frame: frame === "last" ? composition.durationInFrames - 1 : frame, ...renderSpeed(gpu) }));
 };

@@ -76,6 +76,10 @@
           "type": "boolean",
           "default": true
         },
+        "gpu": {
+          "type": "boolean",
+          "default": true
+        },
         "output": {
           "type": "object",
           "properties": {

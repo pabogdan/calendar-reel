@@ -16,6 +16,7 @@ Change settings before code. Re-render after each change (`npm run render`, or t
 | Cuts on the beat of a song | `tempo`: `{ "bpm": 128, "offset": 0.2 }` (offset = time of the first beat in seconds) |
 | No event names during the fly-over | `captions: false` |
 | A silent reel (the opening and dives are heard by default) | `sound: false` |
+| Render on the processor instead of the graphics card | `gpu: false` |
 | Own closing line | `closing`: replaces "2026 · 12 events · ..." |
 | Small line above the year on the closing screen (none when unset) | `title` |
 | Leave out the rest of the year | `until`: last day shown |
