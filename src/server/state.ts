@@ -1,5 +1,6 @@
 /** Everything the picker and the reel need, computed from the workspace files. */
 import { z } from "zod";
+import { framesDirOf } from "../backdrop/make";
 import type { BedReach } from "../shared/bed";
 import { bedPool } from "../shared/bedPool";
 import { buildCells, type GridCell } from "../shared/cells";
@@ -53,7 +54,8 @@ export type ReelMedia = {
   thumb: string; turn?: Turn;
 };
 /** The background video as the reel plays it: where it is, its loop's length, how strongly it shows, and whether the bed is over it. */
-export type ReelBackdrop = { url: string; duration: number; strength: number; bed: boolean };
+/** `frames`: the loop as numbered pictures (`url` + 0001.jpg ...), once made; the reel shows those instead of the video. */
+export type ReelBackdrop = { url: string; duration: number; strength: number; bed: boolean; frames?: { url: string; count: number } };
 /**
  * `bed`: the bed folders' stills by id, when the owner chose folders and they hold usable footage; else the default bed.
  * `backdrop`: the background video, when one is chosen and its file is there.
@@ -65,10 +67,11 @@ export type ReelData = Pick<State, "config" | "cells" | "resolved" | "closing"> 
 
 /**
  * `hq`: full-size copies ready on disk (the opening's and dives' windows), by media id: file name and the window it covers.
- * `hasBackdrop`: whether the chosen background video's file is in the backdrops folder.
+ * `hasBackdrop`: whether the chosen background video's file is in the backdrops folder; `backdropFrames`: how many of its
+ * frames are made as pictures, if they are.
  */
 export function reelData(state: State, publicUrl: string, hq: Map<string, { name: string; start: number; end?: number }> = new Map(),
-  hasBackdrop: (file: string) => boolean = () => true): ReelData {
+  hasBackdrop: (file: string) => boolean = () => true, backdropFrames: (file: string) => number | undefined = () => undefined): ReelData {
   const url = (id: string, variant: string) => `${publicUrl}/media/${encodeURIComponent(id)}/${variant}`;
   // Hidden footage is left out entirely: Hide removes it everywhere, the footage bed included.
   const hidden = new Set(state.picks.hidden);
@@ -94,8 +97,12 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
     ? Object.fromEntries(pool.map((b) => [b.id, { ...(b.day ? { day: b.day } : {}), thumb: `${publicUrl}/bed/${encodeURIComponent(b.id)}/thumb` }]))
     : undefined;
   const b = state.picks.backdrop;
+  const count = b && backdropFrames(b.file);
   const backdrop = b && hasBackdrop(b.file)
-    ? { url: `${publicUrl}/backdrop/${encodeURIComponent(b.file)}`, duration: b.duration, strength: b.strength, bed: b.bed }
+    ? {
+        url: `${publicUrl}/backdrop/${encodeURIComponent(b.file)}`, duration: b.duration, strength: b.strength, bed: b.bed,
+        ...(count ? { frames: { url: `${publicUrl}/backdrop/${encodeURIComponent(framesDirOf(b.file))}/`, count } } : {}),
+      }
     : undefined;
   const { config, cells, resolved, closing } = state;
   return {

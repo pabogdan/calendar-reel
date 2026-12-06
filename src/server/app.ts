@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeBackdrop, type MadeBackdrop } from "../backdrop/make";
+import { countFrames, makeBackdrop, makeBackdropFrames, type MadeBackdrop } from "../backdrop/make";
 import { run } from "../ingest/exec";
 import { videoProxyArgs } from "../ingest/ffmpegArgs";
 import { idOf, importFile, makeVideoCopies, SUPPORTED } from "../ingest/importFile";
@@ -276,10 +276,23 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
   const prepare = async (state: State, forRender = false): Promise<boolean> => {
     const copies = clipCopies(state);
     const squares = forRender ? Promise.all(played(state).map((item) => copier.want(item, URGENCY.render))) : undefined;
+    const frames = forRender ? prepareBackdrop(state) : undefined;
     let all = copies.length > 0;
     for (const copy of copies) all = (await prepareOne(copy)) && all;
     await squares;
+    await frames;
     return all;
+  };
+  /** The chosen background video's frames as pictures (see makeBackdropFrames); if that fails, the reel plays the video. */
+  const makingFrames = new Map<string, Promise<unknown>>();
+  const prepareBackdrop = (state: State): Promise<unknown> => {
+    const b = state.picks.backdrop;
+    if (!b || !existsSync(join(backdrops, b.file))) return Promise.resolve();
+    if (!makingFrames.has(b.file)) {
+      makingFrames.set(b.file, makeBackdropFrames(backdrops, b, state.config.output.fps).catch(() => undefined)
+        .finally(() => makingFrames.delete(b.file)));
+    }
+    return makingFrames.get(b.file)!;
   };
   const ready = (state: State) =>
     new Map(clipCopies(state).filter((c) => existsSync(hqPath(c.item.id, c.name))).map((c) => [c.item.id, { name: c.name, start: c.start, end: c.end }]));
@@ -363,6 +376,12 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
     res.sendFile(join(backdrops, req.params.file), { maxAge: "1h" }, sent(res));
   });
 
+  app.get("/backdrop/:dir/:frame", (req, res) => {
+    const { dir, frame } = req.params;
+    if (!/^[\w-]+(\.[\w-]+)*\.frames$/.test(dir) || !/^\d{4}\.jpg$/.test(frame)) return void res.sendStatus(404);
+    res.sendFile(join(backdrops, dir, frame), { maxAge: "1h" }, sent(res));
+  });
+
   app.get(FLAG_FONT_PATH, (_req, res) => {
     if (!existsSync(FLAG_FONT_FILE)) return void res.sendStatus(404);
     res.sendFile(FLAG_FONT_FILE, { maxAge: "1d" });
@@ -370,7 +389,7 @@ export function createApp(workspace: Workspace, opts: AppOptions): express.Expre
 
   app.get("/api/reel", (_req, res) => {
     const state = loadState(ws, day());
-    res.json(reelData(state, opts.publicUrl, ready(state), (file) => existsSync(join(backdrops, file))));
+    res.json(reelData(state, opts.publicUrl, ready(state), (file) => existsSync(join(backdrops, file)), (file) => countFrames(backdrops, file)));
   });
 
   app.post("/api/prepare", async (_req, res) => {

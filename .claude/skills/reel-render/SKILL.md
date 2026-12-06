@@ -19,6 +19,7 @@ Check a render with `ffprobe -v error -show_entries stream=width,height,r_frame_
 | `status code of 404` for `/media/...` | Proxies are missing: a workspace was moved or `proxies/` deleted. Delete `media.json` and run ingest again. |
 | The opening looks soft | The full-size copy could not be made (ffmpeg error on the original). Check the original plays; the reel falls back to the 720 px copy. |
 | `Only ... GB free on C:\`, or mid-render: a `delayRender()` timeout fetching `localhost:3001/proxy`, `ENOSPC`, `ERR_INSUFFICIENT_RESOURCES`, `Compositor error: No such file or directory`, `Compositor exited with signal SIGKILL` | The drive with the system's temporary folder is full. Free space there. Renders that crashed or were stopped can leave `remotion-*` and `puppeteer_dev_chrome_profile-*` folders in the temporary folder; when no render is running they can all be deleted. |
+| `No frame found at position ... (original source = .../backdrop/...)` | The background video was decoded by Remotion's frame extractor, which now and then fails on it. Renders show the background from pictures made before the render (`backdrops/<name>.frames/`); if that folder is missing, render from the picker or `npm run render`, which make it first. Later "Request closed" and "No such file or directory" lines are the render shutting down after the first error. |
 | Out of memory or crashes on big years | Lower Remotion's concurrency: set `concurrency: 2` in `renderMedia` in `src/server/render.ts`. |
 
 Before posting, watch the whole render once (see `reel-privacy`).

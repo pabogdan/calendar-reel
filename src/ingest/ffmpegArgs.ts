@@ -92,6 +92,11 @@ export function backdropClipArgs(input: string, output: string, size: { width: n
   return ["-y", "-v", "error", "-t", secs(seconds), "-i", input, "-an", "-filter_complex", graph, "-map", "[v]", ...H264, output];
 }
 
+/** A background loop's first `frames` frames as numbered JPEGs (`output` a pattern such as dir/%04d.jpg, from 0001). */
+export function backdropFramesArgs(input: string, output: string, frames: number): string[] {
+  return ["-y", "-v", "error", "-i", input, "-frames:v", String(frames), "-q:v", "2", "-start_number", "1", output];
+}
+
 /** A square crop from the middle; for videos taken from about a second in. */
 export function thumbArgs(input: string, output: string, size = 256, rotation = 0, at?: number): string[] {
   const seek = at === undefined ? [] : ["-ss", String(at)];

@@ -4,11 +4,11 @@
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { once } from "node:events";
 import { dirname, join } from "node:path";
 import { run } from "../ingest/exec";
-import { backdropClipArgs, patternArgs } from "../ingest/ffmpegArgs";
+import { backdropClipArgs, backdropFramesArgs, patternArgs } from "../ingest/ffmpegArgs";
 import { probe } from "../ingest/probe";
 import type { BackdropSource } from "../shared/schema";
 import { painter, type Style } from "./pattern";
@@ -93,6 +93,40 @@ export async function makeClipLoop(input: string, output: string, size: Size): P
 }
 
 export type MadeBackdrop = { file: string; duration: number };
+
+/** Whole frames in a loop of `duration` seconds: a frame past the end of the file would show nothing. */
+export const loopFrames = (duration: number, fps: number) => Math.max(1, Math.floor(duration * fps + 1e-6));
+
+/** The folder beside a background video holding its frames as pictures. */
+export const framesDirOf = (file: string) => file.replace(/\.mp4$/, ".frames");
+
+/** How many frames of `file` are made as pictures in `dir`; undefined until they are. */
+export function countFrames(dir: string, file: string): number | undefined {
+  const frames = join(dir, framesDirOf(file));
+  return existsSync(frames) ? readdirSync(frames).filter((f) => /^\d{4}\.jpg$/.test(f)).length || undefined : undefined;
+}
+
+/**
+ * The loop's frames as numbered pictures, made once. The render shows the picture for each frame instead of decoding the
+ * video: a full-size video seeked by several browser tabs at once is the heaviest thing Remotion's frame extractor does,
+ * and it failed there now and then ("No frame found at position"). Returns how many frames there are.
+ */
+export async function makeBackdropFrames(dir: string, made: MadeBackdrop, fps: number): Promise<number> {
+  const have = countFrames(dir, made.file);
+  if (have) return have;
+  const frames = join(dir, framesDirOf(made.file));
+  const tmp = `${frames}.tmp`;
+  rmSync(tmp, { recursive: true, force: true });
+  mkdirSync(tmp, { recursive: true });
+  try {
+    await run("ffmpeg", backdropFramesArgs(join(dir, made.file), join(tmp, "%04d.jpg"), loopFrames(made.duration, fps)));
+    renameSync(tmp, frames);
+  } catch (e) {
+    rmSync(tmp, { recursive: true, force: true });
+    throw e;
+  }
+  return countFrames(dir, made.file)!;
+}
 
 /** Makes the background video in `dir`, or finds the one made before for the same source and size. */
 export async function makeBackdrop(dir: string, from: BackdropSource, size: Size): Promise<MadeBackdrop> {
