@@ -1,5 +1,7 @@
 # calendar-reel
 
+![calendar-reel: a year as a calendar of squares, flown over in 3D](docs/social-preview.png)
+
 Turn a year of concerts, festivals and shows, plus your own photos and videos, into a vertical year-in-review reel.
 
 The reel is built on a contribution-style calendar: one rounded square per day. Every event's square is a tiny window playing that night's footage. The reel opens full screen on one moment, pulls back until it is one square among hundreds, tilts into a slow fly-over of the whole year, dives back into the clips you chose on the way, fades, and ends on the year as a strip seen from above, top to bottom of the frame on its right, beside the year's counts, every square still playing.
