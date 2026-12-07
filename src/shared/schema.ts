@@ -10,6 +10,8 @@ export const DEFAULT_KINDS: Record<string, string> = {
   other: "#c98500",
   /** A trip made into an event in the picker, so its days show their footage. */
   trip: "#8a63d2",
+  /** A night with Instagram stories that no event covered, made by the Instagram import. */
+  story: "#d6457a",
 };
 
 export const Config = z.object({

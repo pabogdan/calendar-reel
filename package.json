@@ -10,6 +10,7 @@
     "test": "vitest run",
     "schema": "tsx src/tools/gen-schema.ts",
     "ingest": "tsx src/ingest/cli.ts",
+    "instagram": "tsx src/instagram/cli.ts",
     "typecheck": "tsc -p .",
     "picker": "tsx src/server/cli.ts picker",
     "studio": "tsx src/server/cli.ts studio",
