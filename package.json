@@ -1,6 +1,6 @@
 {
   "name": "calendar-reel",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn a year of events and your photos into a vertical year-in-review reel",
   "main": "index.js",
   "directories": {
