@@ -143,6 +143,10 @@ test("unticking an automatically named event takes its name away and leaves the 
   expect(named({ events: { [show.id]: { items: [{ media: photoShow.id }], feature: false } } })).toEqual([["Show", false, "own"], ["Gig", true, "auto"]]);
 });
 
+test("a name chosen in the picker replaces the event's own, keeping its id", () => {
+  expect(setup([a], [photoA], { events: { [a.id]: { items: [], name: "Renamed" } } }).events[0].event).toEqual({ ...a, name: "Renamed" });
+});
+
 test("names for all kinds names every event", () => {
   expect(named({ names: { kinds: "all" } }).map(([, f, n]) => [f, n])).toEqual([[true, "kind"], [true, "kind"]]);
 });

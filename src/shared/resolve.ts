@@ -54,7 +54,8 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       const cover = own.cover && usable(own.cover) ? own.cover : items[0]?.media;
       const covers = Object.fromEntries(Object.entries(own.covers ?? {})
         .filter(([day, id]) => usable(id) && day >= event.date && day <= (event.until ?? event.date)));
-      return { event, items, cover, ...naming(event, own.feature), reviewed: true, days, covers };
+      const named = own.name ? { ...event, name: own.name } : event;
+      return { event: named, items, cover, ...naming(event, own.feature), reviewed: true, days, covers };
     }
     const items = (matched.byEvent[event.id] ?? []).filter(usable).map((media) => ({ media }));
     const cover = items.find((i) => byId.get(i.media)?.type === "photo")?.media ?? items[0]?.media;

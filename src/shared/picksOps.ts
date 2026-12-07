@@ -73,6 +73,12 @@ export function setFeature(picks: Picks, r: ResolvedEvent, on: boolean): Picks {
   return edit(review(picks, r), r.event.id, (e) => ({ ...e, feature: on }));
 }
 
+/** Names the event in the picker and the reel; an empty name, or its name in events.json (`original`), takes the new one away. */
+export function rename(picks: Picks, r: ResolvedEvent, name: string, original: string): Picks {
+  const chosen = name.trim();
+  return edit(review(picks, r), r.event.id, ({ name: _, ...rest }) => (chosen && chosen !== original ? { ...rest, name: chosen } : rest));
+}
+
 /** The event follows the kinds chosen for names again. */
 export function followNames(picks: Picks, r: ResolvedEvent): Picks {
   const current = picks.events[r.event.id];

@@ -120,6 +120,8 @@ export const EventPicks = z.object({
   items: z.array(ItemRef),
   cover: z.string().optional(),
   feature: z.boolean().optional(),
+  /** The name the owner gave it in the picker, in place of its name in events.json (which is never rewritten). */
+  name: z.string().min(1).optional(),
   /** A multi-day event's own list per day (YYYY-MM-DD). A day without one plays what was filmed that day. */
   days: z.record(isoDate, z.array(ItemRef)).optional(),
   /** A multi-day event's picture per day in the picker's grid (YYYY-MM-DD to media id). */
