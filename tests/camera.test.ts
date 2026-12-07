@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { cameraAt, cameraTransform, clipBox, CLOSING, closingCamera, closingTextBox, projectRow, stripBox, visibleRows } from "../src/shared/camera";
+import { cameraAt, cameraTransform, clipBox, clipFill, CLOSING, closingCamera, closingTextBox, projectRow, stripBox, visibleRows } from "../src/shared/camera";
 import { FLY_ROWS, OPEN_ROWS } from "../src/shared/storyboard";
 import type { Storyboard } from "../src/shared/storyboard";
 
@@ -128,6 +128,14 @@ test("from afar a clip fills its whole square, and its box grows into the screen
   expect(widths[1]).toBeLessThan(1);
   expect(widths[2]).toBeLessThan(widths[1]);
   expect(widths[3]).toBeLessThan(widths[2]);
+});
+
+test("how far a clip has grown into the screen: nothing from afar, all of it all the way in, more the closer", () => {
+  expect(clipFill(into(FLY_ROWS))).toBe(0);
+  expect(clipFill(into(1.1))).toBe(0);
+  expect(clipFill(into(OPEN_ROWS))).toBe(1);
+  expect(clipFill(into(0.8))).toBeGreaterThan(0);
+  expect(clipFill(into(0.65))).toBeGreaterThan(clipFill(into(0.8)));
 });
 
 test("on the way in, a clip covers every part of its square on screen, so the square's colour never shows round it", () => {

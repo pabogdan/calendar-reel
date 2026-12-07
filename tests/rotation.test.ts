@@ -49,6 +49,18 @@ test("the reel turns footage the owner turned, and only that", () => {
   expect(data.media[b.id]).not.toHaveProperty("turn");
 });
 
+test("the reel knows each item's upright shape, before any turn the owner made", () => {
+  const root = mkdtempSync(join(tmpdir(), "reel-shape-"));
+  const wide = media("2026-03-13T21:00:00+01:00", { width: 1920, height: 1080, rotation: 0 });
+  const tall = media("2026-03-13T21:05:00+01:00", { width: 1080, height: 1920, rotation: 90 });   // stored sideways: the size is upright
+  writeFileSync(join(root, "reel.config.json"), JSON.stringify({ media: [], timezone: "Europe/Amsterdam", year: 2026 }));
+  writeFileSync(join(root, "events.json"), "[]");
+  writeFileSync(join(root, "media.json"), JSON.stringify([wide, tall]));
+  const data = reelData(loadState({ root }, "2026-12-01", rotateMedia(EMPTY_PICKS, wide.id, 90)), "http://x");
+  expect(data.media[wide.id].aspect).toBeCloseTo(16 / 9, 4);
+  expect(data.media[tall.id].aspect).toBeCloseTo(9 / 16, 4);
+});
+
 test("each clip in a square's list can be turned either way, and says when it is turned", () => {
   const fest = ev("2026-06-17", "Fest");
   const clip = media("2026-06-17T21:00:00+02:00", { path: "/invented/clip.mp4" });

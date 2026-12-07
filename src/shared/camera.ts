@@ -99,6 +99,11 @@ function onScreenPart(cam: Camera, view: View, rows: number, cell: { row: number
   return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
+/** How far the opening's or a dive's clip has grown from its square into the screen: 0 from afar, 1 all the way in. */
+export function clipFill(cam: Camera): number {
+  return ease(Math.min(1, Math.max(0, Math.log(FILL_FROM / cam.rowsVisible) / Math.log(FILL_FROM / OPEN_ROWS))));
+}
+
 /**
  * Where the opening's or a dive's clip is drawn inside its square (`cell`, in a calendar of `rows` weeks): the whole
  * square from afar (cropped square, like every other square), closing in on the part of the square on screen as the
@@ -106,7 +111,7 @@ function onScreenPart(cam: Camera, view: View, rows: number, cell: { row: number
  * middle blown up; on the way, the box always holds what is on screen of the square, so the square's colour never shows.
  */
 export function clipBox(cam: Camera, view: View, rows: number, cell: { row: number; col: number }): Box {
-  const t = ease(Math.min(1, Math.max(0, Math.log(FILL_FROM / cam.rowsVisible) / Math.log(FILL_FROM / OPEN_ROWS))));
+  const t = clipFill(cam);
   if (t === 0) return { left: 0, top: 0, width: 1, height: 1 };
   const part = onScreenPart(cam, view, rows, cell);
   return { left: mix(0, part.left, t), top: mix(0, part.top, t), width: mix(1, part.width, t), height: mix(1, part.height, t) };
