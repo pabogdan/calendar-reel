@@ -33,6 +33,8 @@ function instant(dt: DateTime, home: string, trips: Trip[]) {
 
 const EXIF = /^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2}):(\d{2})/;
 const NAME = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})[_-](\d{2})(\d{2})(\d{2})/;
+/** A name carrying an exact moment in UTC, such as IG_story_20260903T193000Z_123.mp4 (written by the Instagram import). */
+const UTC_NAME = /(?:^|[^0-9])(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z/;
 
 function parts(m: RegExpMatchArray) {
   const [year, month, day, hour, minute, second] = m.slice(1, 7).map(Number);
@@ -54,6 +56,11 @@ export function resolveTakenAt(input: TimeInput, timezone: string, trips: Trip[]
     const found = out(instant(DateTime.fromISO(input.videoCreationTime, { zone: "utc" }), timezone, trips), "video-meta");
     if (found) return found;
   }
+  const utc = input.fileName.match(UTC_NAME);
+  if (utc) {
+    const found = out(instant(DateTime.fromObject(parts(utc), { zone: "utc" }), timezone, trips), "filename");
+    if (found) return found;
+  }
   const name = input.fileName.match(NAME);
   if (name) {
     const found = out(wallClock(parts(name), timezone, trips), "filename");
@@ -68,7 +75,7 @@ export function resolveTakenAt(input: TimeInput, timezone: string, trips: Trip[]
  * a whole library be passed over without opening files from other years.
  */
 export function clearlyOtherYear(fileName: string, year: number): number | undefined {
-  const m = fileName.match(NAME);
+  const m = fileName.match(NAME) ?? fileName.match(UTC_NAME);
   if (!m) return undefined;
   const { year: y, month, day } = parts(m);
   if (y === year || y < 1990 || y > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return undefined;

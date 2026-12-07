@@ -33,7 +33,7 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
 
   const kinds = picks.names?.kinds;
   const naming = (event: Event, own: boolean | undefined): Pick<ResolvedEvent, "feature" | "named"> =>
-    own !== undefined && (kinds || own) ? { feature: own, named: "own" }
+    own !== undefined ? { feature: own, named: "own" }
       : kinds ? { feature: kinds === "all" || kinds.includes(event.kind), named: kinds === "all" || kinds.includes(event.kind) ? "kind" : "no" }
       : { feature: false, named: "no" };
 
@@ -54,7 +54,8 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       const cover = own.cover && usable(own.cover) ? own.cover : items[0]?.media;
       const covers = Object.fromEntries(Object.entries(own.covers ?? {})
         .filter(([day, id]) => usable(id) && day >= event.date && day <= (event.until ?? event.date)));
-      return { event, items, cover, ...naming(event, own.feature), reviewed: true, days, covers };
+      const named = own.name ? { ...event, name: own.name } : event;
+      return { event: named, items, cover, ...naming(event, own.feature), reviewed: true, days, covers };
     }
     const items = (matched.byEvent[event.id] ?? []).filter(usable).map((media) => ({ media }));
     const cover = items.find((i) => byId.get(i.media)?.type === "photo")?.media ?? items[0]?.media;
@@ -66,6 +67,8 @@ export function resolvePicks(events: Event[], media: MediaItem[], picks: Picks, 
       .filter((r) => r.items.length)
       .sort((x, y) => y.items.length - x.items.length || x.event.date.localeCompare(y.event.date))
       .slice(0, AUTO_FEATURES)
+      // One the owner unticked stays unnamed, and its place is not given to another.
+      .filter((r) => r.named !== "own")
       .forEach((r) => Object.assign(r, { feature: true, named: "auto" }));
   }
 

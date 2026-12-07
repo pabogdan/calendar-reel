@@ -14,7 +14,9 @@ The goal is a person with their own events and photo folders looking at the pick
 3. **Create the workspace** outside the repo, on a disk with room: proxies take roughly a tenth of the size of the original videos. Ask where their photos are and where the workspace should go. Do not put it on a synced cloud folder if they can avoid it.
 4. **Point the repo at it.** Write `reel.local.json` in the repo root: `{"workspace": "<absolute path>"}`. It is gitignored; never commit it.
 5. **Write `reel.config.json`** in the workspace. Required: `media` (list of folders, scanned recursively), `timezone` (IANA name of where they live, e.g. `Europe/Amsterdam`), `year`. Optional fields are in `schema/reel.config.schema.json`; the defaults are fine to start.
-6. **Import events** with the `reel-import-events` skill: `events.json`, and `trips.json` if they travelled.
+6. **Import events** with the `reel-import-events` skill: `events.json`, and `trips.json` if they travelled. Someone
+   with an Instagram data download can skip steps 3 to 7: the `reel-instagram` skill makes the whole workspace from it
+   in one command.
 7. **Ingest:** `npm run ingest`. It prints progress and lists files it skipped and why. A second run only reads new files, so an interrupted run can simply be restarted.
 8. **Open the picker:** `npm run picker`. Explain: click a square, pick and order footage, trim clips, tick "show its name in the fly-over" for highlights, mark one clip as the opening, then press Render. Squares they have not touched use suggested footage.
 

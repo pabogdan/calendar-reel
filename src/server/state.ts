@@ -48,10 +48,10 @@ export function loadState(ws: Workspace, today: string, picksOverride?: Picks): 
   return { config, events, trips, media, matched, picks, resolved, cells, closing, warnings: resolved.warnings, bed };
 }
 
-/** `turn`: clockwise degrees the owner turned it by in the picker. */
+/** `turn`: clockwise degrees the owner turned it by in the picker. `aspect`: its width / height upright, before that turn. */
 export type ReelMedia = {
   type: MediaItem["type"]; day: string; duration?: number; small?: string; large?: string; hq?: string; hqStart?: number; hqEnd?: number;
-  thumb: string; turn?: Turn;
+  thumb: string; turn?: Turn; aspect?: number;
 };
 /** The background video as the reel plays it: where it is, its loop's length, how strongly it shows, and whether the bed is over it. */
 /** `frames`: the loop as numbered pictures (`url` + 0001.jpg ...), once made; the reel shows those instead of the video. */
@@ -88,6 +88,7 @@ export function reelData(state: State, publicUrl: string, hq: Map<string, { name
         hqStart: hq.get(m.id)?.start,
         hqEnd: hq.get(m.id)?.end,
         thumb: url(m.id, "thumb"),
+        ...(m.width > 0 && m.height > 0 ? { aspect: Number((m.width / m.height).toFixed(4)) } : {}),
         ...(turnOf(state.picks, m.id) ? { turn: turnOf(state.picks, m.id) } : {}),
       },
     ]),

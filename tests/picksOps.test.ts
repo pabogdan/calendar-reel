@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, removeEvent, shuffleBed, toggleDive, toggleNameKind, moveItem, setCover, setDiveTrim, setFeature, setItems, setNames, setOpening, setTrim, toggleItem } from "../src/shared/picksOps";
+import { addBedFolder, addEvent, addItem, followNames, hideMedia, removeBedFolder, removeEvent, shuffleBed, toggleDive, toggleNameKind, moveItem, setCover, setDiveTrim, setFeature, setItems, setNames, setOpening, setTrim, toggleItem, rename } from "../src/shared/picksOps";
 import type { ResolvedEvent } from "../src/shared/resolve";
 import { EMPTY_PICKS, type Picks } from "../src/shared/schema";
 import { ev } from "./helpers";
@@ -158,4 +158,14 @@ test("an event made in the picker is taken away with its picks; one from events.
   expect(gone.added).toEqual([]);
   expect(gone.events.t).toBeUndefined();
   expect(removeEvent(made, e.id)).toBe(made);
+});
+
+test("renaming an unreviewed event keeps its suggestions", () => {
+  expect(rename(EMPTY_PICKS, suggested, "  New  ", "Alpha").events[e.id]).toEqual({ items: [{ media: "p1" }, { media: "v1" }], cover: "p1", name: "New" });
+});
+
+test("an empty name or the original one brings the original back", () => {
+  const p = rename(EMPTY_PICKS, suggested, "New", "Alpha");
+  expect(rename(p, reviewed(p), " ", "Alpha").events[e.id]).not.toHaveProperty("name");
+  expect(rename(p, reviewed(p), "Alpha", "Alpha").events[e.id]).not.toHaveProperty("name");
 });

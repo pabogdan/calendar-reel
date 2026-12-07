@@ -99,3 +99,7 @@ test("each day of a multi-day event offers that day's footage, unless the whole 
   expect(offered).toContain(`/media/${clip.id}/thumb`);
   expect(offered).not.toContain(`/media/${other.id}/thumb`);
 });
+
+test("an event's name is a box to rename it in", () => {
+  expect(html(cell("2026-03-13", solo.id))).toMatch(/<h2><input[^>]*aria-label="Event name"[^>]*value="Solo"/);
+});

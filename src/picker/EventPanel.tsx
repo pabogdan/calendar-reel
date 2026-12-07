@@ -7,11 +7,12 @@ import { coverForDay, itemsForDay } from "../shared/days";
 import { turnOf, turnTransform, type Turn } from "../shared/rotation";
 import { turnedFrame } from "./turned";
 import { clipSeconds } from "../shared/storyboard";
-import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, review, rotateMedia, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
+import { addEvent, addItem, followNames, hideMedia, moveItem, removeEvent, rename, review, rotateMedia, setCover, setDiveTrim, setFeature, setItems, setOpening, setTrim, toggleDive, toggleItem, tripEvent, type DayRef } from "../shared/picksOps";
 import { eventId, type ItemRef, type MediaItem, type Picks } from "../shared/schema";
 import type { Api } from "./api";
 import { candidatesFor, nearby } from "./candidates";
 import { onToggle } from "./onToggle";
+import { NameBox } from "./NameBox";
 import { Trimmer } from "./Trimmer";
 
 type Props = { state: State; cell: GridCell; api: Api; save: (change: (p: Picks) => Picks) => void };
@@ -197,7 +198,10 @@ export function EventPanel({ state, cell, api, save }: Props) {
       )}
       <Warm api={api} media={[shownMedia, ...list.map((i) => byId.get(i.media)), ...candidates]} />
       <h2>
-        {r.event.name}
+        <NameBox key={`${r.event.id}:${r.event.name}`} name={r.event.name} onRename={(name) => {
+          const original = [...state.events, ...state.picks.added].find((e) => e.id === r.event.id)?.name ?? r.event.name;
+          if ((name.trim() || original) !== r.event.name) save((p) => rename(p, r, name, original));
+        }} />
         {state.picks.added.some((e) => e.id === r.event.id) && (
           <button className="title-action" onClick={() => save((p) => removeEvent(p, r.event.id))}
             title="Made in the picker: take it away with its picks (Undo brings it back)">Remove this event</button>
