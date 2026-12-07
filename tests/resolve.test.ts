@@ -139,6 +139,10 @@ test("without names, the events with the most footage are still named automatica
   expect(named({})).toEqual([["Show", true, "auto"], ["Gig", true, "auto"]]);
 });
 
+test("unticking an automatically named event takes its name away and leaves the others named", () => {
+  expect(named({ events: { [show.id]: { items: [{ media: photoShow.id }], feature: false } } })).toEqual([["Show", false, "own"], ["Gig", true, "auto"]]);
+});
+
 test("names for all kinds names every event", () => {
   expect(named({ names: { kinds: "all" } }).map(([, f, n]) => [f, n])).toEqual([[true, "kind"], [true, "kind"]]);
 });
