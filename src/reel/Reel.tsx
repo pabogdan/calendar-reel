@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AbsoluteFill, continueRender, delayRender, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import type { ReelData } from "../server/state";
 import { bedFootage, bedTiles, weekFootage } from "../shared/bed";
-import { BASE, cameraAt, cameraTransform, closingTextBox, PITCH, projectRow, stripBox, visibleRows } from "../shared/camera";
+import { BASE, cameraAt, cameraTransform, clipBox, closingTextBox, PITCH, projectRow, stripBox, visibleRows } from "../shared/camera";
 import { itemsForDay } from "../shared/days";
 import { clipVolume } from "../shared/sound";
 import { loadFlagFont } from "../ui/flagFont";
@@ -48,6 +48,8 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
   const gridWidth = 7 * PITCH - BASE.gapPx;
   // The clip filling the screen is heard (only the full-size copies carry sound); the squares never are.
   const volume = data.config.sound ? clipVolume(sb, frame) : undefined;
+  // The opening's or a dive's clip grows from its square into the screen's shape as the camera comes in.
+  const boxIn = (cell: { row: number; col: number }) => clipBox(cam, { width, height }, sb.rows, cell);
 
   return (
     <AbsoluteFill style={{ background: BACKGROUND, overflow: "hidden" }}>
@@ -63,11 +65,11 @@ export const Reel = ({ data, dataUrl }: ReelProps) => {
           monthLabels
           emptyColour={EMPTY}
           renderSquare={(cell) => {
-            if (inOpening && opening && cell.date === openingDate) return <ClipMedia item={opening} media={data.media} volume={volume} />;
+            if (inOpening && opening && cell.date === openingDate) return <ClipMedia item={opening} media={data.media} box={boxIn(cell)} volume={volume} />;
             if (dive?.clip && cell.date === dive.clip.date) {
               return (
                 <Sequence from={dive.start} durationInFrames={dive.frames} layout="none">
-                  <ClipMedia item={dive.clip} media={data.media} lead={dive.keys[1].frame / fps} volume={volume} />
+                  <ClipMedia item={dive.clip} media={data.media} box={boxIn(cell)} lead={dive.keys[1].frame / fps} volume={volume} />
                 </Sequence>
               );
             }

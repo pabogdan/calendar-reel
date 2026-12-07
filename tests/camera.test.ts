@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { cameraAt, cameraTransform, CLOSING, closingCamera, closingTextBox, projectRow, stripBox, visibleRows } from "../src/shared/camera";
+import { cameraAt, cameraTransform, clipBox, CLOSING, closingCamera, closingTextBox, projectRow, stripBox, visibleRows } from "../src/shared/camera";
+import { FLY_ROWS, OPEN_ROWS } from "../src/shared/storyboard";
 import type { Storyboard } from "../src/shared/storyboard";
 
 const cam = (row: number, tilt: number, rowsVisible = 9) => ({ row, col: 3.5, rowsVisible, tilt });
@@ -92,4 +93,60 @@ test("seen from straight above, the calendar's width is its grid width times the
   const p = projectRow(cam(10.5, 0), view, 53, 10);
   const scale = (1920 - 250 - 350) / (9 * 112);
   expect(p.right - p.left).toBeCloseTo((7 * 112 - 12) * scale, 3);
+});
+
+const reel = { width: 1080, height: 1920 };
+// A one-week calendar whose clip is in the third square; the camera looks at that square's centre, or `off` columns aside.
+const cell = { row: 0, col: 2 };
+const into = (rowsVisible: number, off = 0, tilt = 0) => ({ row: 0.5, col: 2.5 + off, rowsVisible, tilt });
+/** The clip's box and its square on screen, in px, from the camera's own projection of the calendar (flat cameras only). */
+function onScreen(cam: ReturnType<typeof into>) {
+  const box = clipBox(cam, reel, 1, cell);
+  const grid = stripBox(cam, reel, 1);
+  const px = (grid.bottom - grid.top) / 100;
+  const sq = { left: grid.left + 2 * 112 * px, top: grid.top };
+  return {
+    box: { left: sq.left + box.left * 100 * px, right: sq.left + (box.left + box.width) * 100 * px, top: sq.top + box.top * 100 * px, bottom: sq.top + (box.top + box.height) * 100 * px },
+    square: { ...sq, right: sq.left + 100 * px, bottom: sq.top + 100 * px },
+  };
+}
+
+test("all the way in on its square, a clip's box is the screen and a few px past its edges, so a 9:16 clip shows whole", () => {
+  const { box } = onScreen(into(OPEN_ROWS));
+  // Past the edges by a hair, so the square's colour cannot bleed into the frame's outermost pixels.
+  for (const [edge, at, outward] of [[box.top, 0, -1], [box.bottom, reel.height, 1], [box.left, 0, -1], [box.right, reel.width, 1]] as const) {
+    expect((edge - at) * outward).toBeGreaterThan(2);
+    expect((edge - at) * outward).toBeLessThan(10);
+  }
+});
+
+test("from afar a clip fills its whole square, and its box grows into the screen's shape as the camera comes in", () => {
+  expect(clipBox(into(FLY_ROWS), reel, 1, cell)).toEqual({ left: 0, top: 0, width: 1, height: 1 });
+  expect(clipBox(into(FLY_ROWS, 0, 55), reel, 1, cell)).toEqual({ left: 0, top: 0, width: 1, height: 1 });
+  const widths = [1.1, 0.9, 0.7, OPEN_ROWS].map((r) => clipBox(into(r), reel, 1, cell).width);
+  expect(widths[0]).toBe(1);
+  expect(widths[1]).toBeLessThan(1);
+  expect(widths[2]).toBeLessThan(widths[1]);
+  expect(widths[3]).toBeLessThan(widths[2]);
+});
+
+test("on the way in, a clip covers every part of its square on screen, so the square's colour never shows round it", () => {
+  for (const r of [1, 0.8, 0.65, OPEN_ROWS]) {
+    for (const off of [0, 0.3, -0.45]) {
+      const { box, square } = onScreen(into(r, off));
+      expect(box.left).toBeLessThanOrEqual(Math.max(0, square.left) + 1e-6);
+      expect(box.right).toBeGreaterThanOrEqual(Math.min(reel.width, square.right) - 1e-6);
+      expect(box.top).toBeLessThanOrEqual(Math.max(0, square.top) + 1e-6);
+      expect(box.bottom).toBeGreaterThanOrEqual(Math.min(reel.height, square.bottom) - 1e-6);
+    }
+  }
+});
+
+test("a tilted camera on the way in still leaves the clip covering what is on screen of its square", () => {
+  // Tilted, the screen's top edge looks further along the calendar: the box must reach at least as far as when flat.
+  const flat = clipBox(into(0.8), reel, 1, cell);
+  const tilted = clipBox(into(0.8, 0, 12), reel, 1, cell);
+  expect(tilted.top).toBeLessThanOrEqual(flat.top + 1e-6);
+  expect(tilted.left).toBeLessThanOrEqual(flat.left + 1e-6);
+  expect(tilted.left + tilted.width).toBeGreaterThanOrEqual(flat.left + flat.width - 1e-6);
 });

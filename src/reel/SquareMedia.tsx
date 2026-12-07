@@ -1,8 +1,10 @@
 /** What plays inside one square: its items in turn, photos for a second, clips for up to three seconds. */
+import type { CSSProperties } from "react";
 import { Img, Loop, OffthreadVideo, Sequence, useVideoConfig } from "remotion";
+import type { Box } from "../shared/camera";
 import type { ItemRef } from "../shared/schema";
 import type { ReelMedia } from "../server/state";
-import { turnTransform } from "../shared/rotation";
+import { turnTransform, type Turn } from "../shared/rotation";
 
 const COVER = { width: "100%", height: "100%", objectFit: "cover", display: "block" } as const;   // block: an inline picture leaves a gap under it, which a turn moves to its side
 /** Fills the square, turned the way the owner set it (a quarter turn fits a square exactly). */
@@ -40,24 +42,57 @@ export function SquareMedia({ items, media, frame, seed }: { items: ItemRef[]; m
   );
 }
 
+const percent = (n: number) => `${Number((n * 100).toFixed(4))}%`;
 /**
- * A clip at full quality filling its square: the opening, or a dive's. It starts `lead` seconds before its in point, so
- * it reaches the in point as the camera arrives, and loops if it runs out before the shot does. With `volume`, its own
- * sound plays that loud (0 to 1, set frame by frame); without, it is silent.
+ * The box is laid out this many times larger than its square and scaled back down. A clipping box's edges are rounded to
+ * whole layout pixels, and the camera blows a square up about twenty times: rounded at the square's own size, an edge could
+ * move by several screen pixels and let the square's colour show along the frame's edge.
  */
-export function ClipMedia({ item, media, lead = 0, volume }: { item: ItemRef; media: Record<string, ReelMedia>; lead?: number; volume?: number }) {
+const STAGE = 20;
+
+/**
+ * Styles for footage covering a box inside its square (`box` from clipBox): `stage` fills the square, `frame` is the box
+ * on it, `media` the footage in the box. A quarter-turned picture is sized with the box's sides swapped (container units),
+ * so it covers the box exactly once turned.
+ */
+export function boxed(box: Box, turn: Turn = 0): { stage: CSSProperties; frame: CSSProperties; media: CSSProperties } {
+  const stage: CSSProperties = {
+    position: "absolute", left: 0, top: 0, width: `${STAGE * 100}%`, height: `${STAGE * 100}%`, transform: `scale(${1 / STAGE})`, transformOrigin: "0 0",
+  };
+  const frame: CSSProperties = {
+    position: "absolute", left: percent(box.left), top: percent(box.top), width: percent(box.width), height: percent(box.height),
+    overflow: "hidden", containerType: "size",
+  };
+  const media: CSSProperties = turn === 90 || turn === 270
+    ? { position: "absolute", left: "50%", top: "50%", width: "100cqh", height: "100cqw", objectFit: "cover", transform: `translate(-50%, -50%) rotate(${turn}deg)` }
+    : { ...COVER, ...(turn ? { transform: `rotate(${turn}deg)` } : {}) };
+  return { stage, frame, media };
+}
+
+/**
+ * A clip at full quality in its square: the opening, or a dive's. It covers `box` (see clipBox: the whole square from
+ * afar, the screen when the camera is all the way in). It starts `lead` seconds before its in point, so it reaches the in
+ * point as the camera arrives, and loops if it runs out before the shot does. With `volume`, its own sound plays that
+ * loud (0 to 1, set frame by frame); without, it is silent.
+ */
+export function ClipMedia({ item, media, box, lead = 0, volume }: { item: ItemRef; media: Record<string, ReelMedia>; box: Box; lead?: number; volume?: number }) {
   const { fps } = useVideoConfig();
   const m = media[item.media];
   if (!m) return null;
-  if (m.type === "photo") return <Img src={m.large ?? m.thumb} style={cover(m)} />;
+  const { stage, frame, media: fit } = boxed(box, m.turn);
+  if (m.type === "photo") return <div style={stage}><div style={frame}><Img src={m.large ?? m.thumb} style={fit} /></div></div>;
   const start = Math.max(0, (item.in ?? 0) - lead);
   const length = Math.max(fps, Math.round(((item.out ?? m.duration ?? 4) - start) * fps));
   // The full-size copy covers one window of the clip; another window of the same clip plays from the smaller copy.
   const hq = m.hq && start >= (m.hqStart ?? 0) - 0.05 && (m.hqEnd === undefined || start < m.hqEnd) ? m.hq : undefined;
   return (
-    <Loop durationInFrames={length} layout="none">
-      <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)}
-        muted={volume === undefined} volume={volume ?? 0} style={cover(m)} />
-    </Loop>
+    <div style={stage}>
+      <div style={frame}>
+        <Loop durationInFrames={length} layout="none">
+          <OffthreadVideo src={hq ?? m.large ?? m.small!} trimBefore={Math.round((start - (hq ? m.hqStart ?? 0 : 0)) * fps)}
+            muted={volume === undefined} volume={volume ?? 0} style={fit} />
+        </Loop>
+      </div>
+    </div>
   );
 }

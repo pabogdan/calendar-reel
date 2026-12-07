@@ -1,5 +1,5 @@
 /** Where the camera is at any frame, and how that becomes a CSS 3D transform of the grid. */
-import { TILT, type Camera, type Shot, type Storyboard } from "./storyboard";
+import { OPEN_ROWS, TILT, type Camera, type Shot, type Storyboard } from "./storyboard";
 
 /** Size of one cell in the grid's own layout, before the camera scales it. */
 export const BASE = { cellPx: 100, gapPx: 12 } as const;
@@ -61,6 +61,55 @@ function lens(cam: Camera, view: View, rows: number, flipped: boolean) {
   const flatCentre = SAFE.top + usable / 2;
   const cy = mix(flatCentre, view.height * 0.62, Math.min(1, cam.tilt / TILT));
   return { scale, x, y, cy };
+}
+
+/** A box inside a square, as fractions of its side. */
+export type Box = { left: number; top: number; width: number; height: number };
+/** Closer than this (rows in view), the opening's or a dive's clip starts to grow from its square into the screen's shape. */
+const FILL_FROM = 1.1;
+/** How far past the screen's edges the clip reaches, in px. */
+const EDGE_PX = 6;
+
+/**
+ * The part of a square of the flipped calendar that is on screen, as a box around it (a tilted camera sees a trapezoid
+ * of the calendar: the box holds all of it). The inverse of the projection in projectRow.
+ */
+function onScreenPart(cam: Camera, view: View, rows: number, cell: { row: number; col: number }): Box {
+  const { scale, x, y, cy } = lens(cam, view, rows, true);
+  const a = (cam.tilt * Math.PI) / 180;
+  const squareLeft = cell.col * PITCH;
+  const squareTop = (rows - 1 - cell.row) * PITCH;
+  /** A point of the screen on the calendar, in the square's fractions; past the horizon, as far ahead as there is. */
+  const toSquare = (sx: number, sy: number) => {
+    const d = sy - cy;
+    const den = Math.cos(a) + (d * Math.sin(a)) / PERSPECTIVE;
+    if (den <= 1e-9) return { fx: sx < view.width / 2 ? -Infinity : Infinity, fy: -Infinity };
+    const Y = d / den;
+    const w = 1 - (Y * Math.sin(a)) / PERSPECTIVE;
+    return { fx: (x + ((sx - view.width / 2) * w) / scale - squareLeft) / BASE.cellPx, fy: (y + Y / scale - squareTop) / BASE.cellPx };
+  };
+  // A few px past the screen's edges: a box ending exactly there lets the square's colour bleed into the outermost pixels.
+  const [l, t, r, b] = [-EDGE_PX, -EDGE_PX, view.width + EDGE_PX, view.height + EDGE_PX];
+  const corners = [toSquare(l, t), toSquare(r, t), toSquare(l, b), toSquare(r, b)];
+  const clamp = (n: number) => Math.min(1, Math.max(0, n));
+  const left = clamp(Math.min(...corners.map((c) => c.fx)));
+  const right = clamp(Math.max(...corners.map((c) => c.fx)));
+  const top = clamp(Math.min(...corners.map((c) => c.fy)));
+  const bottom = clamp(Math.max(...corners.map((c) => c.fy)));
+  return { left, top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+/**
+ * Where the opening's or a dive's clip is drawn inside its square (`cell`, in a calendar of `rows` weeks): the whole
+ * square from afar (cropped square, like every other square), closing in on the part of the square on screen as the
+ * camera comes in. All the way in that part is the screen, so a clip shaped like the screen shows whole instead of its
+ * middle blown up; on the way, the box always holds what is on screen of the square, so the square's colour never shows.
+ */
+export function clipBox(cam: Camera, view: View, rows: number, cell: { row: number; col: number }): Box {
+  const t = ease(Math.min(1, Math.max(0, Math.log(FILL_FROM / cam.rowsVisible) / Math.log(FILL_FROM / OPEN_ROWS))));
+  if (t === 0) return { left: 0, top: 0, width: 1, height: 1 };
+  const part = onScreenPart(cam, view, rows, cell);
+  return { left: mix(0, part.left, t), top: mix(0, part.top, t), width: mix(1, part.width, t), height: mix(1, part.height, t) };
 }
 
 /**
