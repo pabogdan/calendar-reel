@@ -114,7 +114,7 @@ export function suggestTrips(items: IgItem[], config: Config): TripSuggestion[] 
 
 /**
  * The opening and dives, where none were chosen yet: the opening is the Instagram clip that reached the most accounts,
- * the dives the next ones, one per event, in date order. Only clips on an event's nights qualify (the reel dives into
+ * the dives the next ones, one per event, in date order; the opening never shares an event with a dive. Only clips on an event's nights qualify (the reel dives into
  * squares). `byName`: the Instagram item behind each imported file, by file name.
  */
 export function fillPicks(picks: Picks, events: Event[], media: MediaItem[], byName: Map<string, IgItem>, config: Config): Picks {
@@ -130,7 +130,10 @@ export function fillPicks(picks: Picks, events: Event[], media: MediaItem[], byN
     .filter((c): c is typeof c & { event: Event } => !!c.event)
     .sort((a, b) => reachOf(b.ig) - reachOf(a.ig) || (b.m.duration ?? 0) - (a.m.duration ?? 0));
 
-  const opening: ItemRef | undefined = picks.opening ?? (ranked[0] && { media: ranked[0].m.id });
+  // An opening added to dives already chosen comes from a night none of them is from.
+  const diveEvents = new Set((picks.dives ?? []).map((d) => media.find((m) => m.id === d.media)).map((m) => m && eventOf(m)?.id));
+  const first = ranked.find((c) => !diveEvents.has(c.event.id));
+  const opening: ItemRef | undefined = picks.opening ?? (first && { media: first.m.id });
   let dives = picks.dives;
   if (!dives?.length) {
     const openingMedia = media.find((m) => m.id === opening?.media);

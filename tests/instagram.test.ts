@@ -187,5 +187,13 @@ describe("planning", () => {
     test("keep an opening and dives already chosen", () => {
       const own = { ...EMPTY_PICKS, opening: { media: "own" }, dives: [{ media: "a" }] };
       expect(fillPicks(own, events, clips, byName, config())).toEqual(own);
-    });  });
+    });
+
+    test("open on a night none of the chosen dives is from", () => {
+      const sameClip = fillPicks({ ...EMPTY_PICKS, dives: [{ media: "b" }] }, events, clips, byName, config());
+      const sameNight = fillPicks({ ...EMPTY_PICKS, dives: [{ media: "a" }] }, events, clips, byName, config());
+      expect(sameClip.opening).toEqual({ media: "d" });
+      expect(sameNight.opening).toEqual({ media: "d" });
+    });
+  });
 });
