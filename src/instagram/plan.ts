@@ -49,6 +49,9 @@ function shorten(text: string): string {
 
 const reachOf = (i: { reach?: number } | undefined) => i?.reach ?? -1;
 
+/** A caption whose first line has a word besides @mentions and #hashtags: other people's handles alone name nothing. */
+const names = (caption: string | undefined) => !!caption?.split("\n")[0].split(/\s+/).some((w) => w && !/^[@#]/.test(w));
+
 /** One event (kind "story") per night of the reel's year with stories on it that none of `events` covers. */
 export function suggestMoments(items: IgItem[], config: Config, trips: Trip[], events: Event[]): Event[] {
   const nights = new Map<string, IgItem[]>();
@@ -60,7 +63,7 @@ export function suggestMoments(items: IgItem[], config: Config, trips: Trip[], e
     nights.set(night, [...(nights.get(night) ?? []), item]);
   }
   return [...nights.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, stories]) => {
-    const named = stories.filter((s) => s.caption).sort((a, b) => reachOf(b) - reachOf(a))[0];
+    const named = stories.filter((s) => names(s.caption)).sort((a, b) => reachOf(b) - reachOf(a))[0];
     const name = named ? shorten(named.caption!) : "Story";
     return { id: eventId({ date, name }), date, name, kind: "story" };
   });

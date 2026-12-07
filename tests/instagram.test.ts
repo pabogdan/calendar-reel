@@ -130,6 +130,12 @@ describe("planning", () => {
     expect(suggestMoments(items, config(), [], [])[0].name).toBe("A very long caption that goes on well…");
   });
 
+  test("does not name a night after a caption of only tags", () => {
+    const night = (caption: string, reach: number) => item({ at: ts("2026-03-01T19:00:00Z"), caption, reach });
+    expect(suggestMoments([night("@someone @another", 90), night("Rooftop", 10)], config(), [], [])[0].name).toBe("Rooftop");
+    expect(suggestMoments([night("@someone #tbt\nsecond line", 90)], config(), [], [])[0].name).toBe("Story");
+  });
+
   test("suggests trips from places far from home, split where home shows up in between", () => {
     const at = (d: string, gps: { lat: number; lon: number }) => item({ at: ts(`${d}T12:00:00Z`), gps });
     const items = [
